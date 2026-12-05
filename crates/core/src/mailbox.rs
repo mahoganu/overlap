@@ -99,7 +99,9 @@ impl Poller {
 
 /// In-memory backend for tests and same-process runs. Clones share the same mailboxes.
 #[derive(Clone, Default)]
-pub struct MemoryBackend(Rc<RefCell<BTreeMap<String, BTreeMap<String, Vec<u8>>>>>);
+pub struct MemoryBackend(Rc<RefCell<Boxes>>);
+
+type Boxes = BTreeMap<String, BTreeMap<String, Vec<u8>>>;
 
 pub struct MemoryStore {
     all: MemoryBackend,

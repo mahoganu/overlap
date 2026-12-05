@@ -1,0 +1,51 @@
+name: release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: read
+jobs:
+  cli:
+    strategy:
+      matrix:
+        include:
+          - { os: ubuntu-latest, target: x86_64-unknown-linux-gnu, bin: overlap }
+          - { os: windows-latest, target: x86_64-pc-windows-msvc, bin: overlap.exe }
+          - { os: macos-latest, target: aarch64-apple-darwin, bin: overlap }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: cargo build -p overlap --release --locked --target ${{ matrix.target }}
+      - shell: bash
+        run: |
+          mkdir out
+          cp "target/${{ matrix.target }}/release/${{ matrix.bin }}" "out/overlap-${{ matrix.target }}${{ matrix.bin == 'overlap.exe' && '.exe' || '' }}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: "cli-${{ matrix.target }}", path: out/* }
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup target add wasm32-unknown-unknown && cargo install wasm-bindgen-cli --version 0.2.130 --locked
+      - run: cargo run -p xtask --locked -- web
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: web, path: dist/overlap.html }
+  publish:
+    needs: [cli, web]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { path: dist, merge-multiple: true }
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - name: Hash and sign
+        working-directory: dist
+        run: |
+          sha256sum * > SHA256SUMS
+          cosign sign-blob --yes --bundle SHA256SUMS.sigstore.json SHA256SUMS
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --notes "Verify: cosign verify-blob --bundle SHA256SUMS.sigstore.json --certificate-identity-regexp 'github.com/$GITHUB_REPOSITORY' --certificate-oidc-issuer https://token.actions.githubusercontent.com SHA256SUMS && sha256sum -c SHA256SUMS"

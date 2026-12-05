@@ -1,0 +1,24 @@
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup target add wasm32-unknown-unknown && cargo install wasm-bindgen-cli --version 0.2.130 --locked
+      - run: cargo test --workspace --locked
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo run -p xtask --locked -- web
+      - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2.0.5
+      - name: Browser build against the CLI
+        run: |
+          cargo build -p overlap --locked
+          ./target/debug/overlap mailbox-server --listen 127.0.0.1:8787 --data "$RUNNER_TEMP/mailbox" &
+          sleep 1
+          deno run --allow-read --allow-write --allow-run --allow-net=127.0.0.1 web/tests/interop.ts \
+            dist/overlap.html "$PWD/target/debug/overlap" "$PWD/examples"

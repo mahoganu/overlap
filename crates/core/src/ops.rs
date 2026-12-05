@@ -251,7 +251,7 @@ impl Reader<'_> {
 impl OpRequest {
     pub fn encode(&self) -> Vec<u8> {
         let mut out = vec![self.op.map_or(0, |o| o as u8)];
-        put_list(&mut out, &[self.key.clone()]);
+        put_list(&mut out, std::slice::from_ref(&self.key));
         put_list(&mut out, &self.inputs);
         put_list(&mut out, &self.blinds);
         put_list(&mut out, &self.points);

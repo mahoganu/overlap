@@ -56,7 +56,7 @@ pub fn padme(n: usize) -> usize {
         return n;
     }
     let e = usize::BITS - 1 - n.leading_zeros();
-    let s = (u32::BITS - e.leading_zeros()) as u32;
+    let s = u32::BITS - e.leading_zeros();
     let last_bits = e - s;
     let mask = (1usize << last_bits) - 1;
     (n + mask) & !mask

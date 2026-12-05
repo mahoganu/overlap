@@ -288,7 +288,8 @@ async fn match_rounds<S: crate::mailbox::Store, E: Env, P: Pool>(
     }
 
     // my position -> (partner position, level)
-    let (mine, other): (fn(&(u32, u32, u8)) -> u32, fn(&(u32, u32, u8)) -> u32) = match party.role {
+    type Pick = fn(&(u32, u32, u8)) -> u32;
+    let (mine, other): (Pick, Pick) = match party.role {
         Role::Inviter => (|p| p.0, |p| p.1),
         Role::Acceptor => (|p| p.1, |p| p.0),
     };
