@@ -1,0 +1,15 @@
+[package]
+name = "overlap"
+description = "Command-line overlap: invite, accept, run, and the mailbox server"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+overlap-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+pollster = "0.4"
+ureq = { version = "3", default-features = false, features = ["rustls"] }
+tiny_http = "0.12"
