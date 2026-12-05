@@ -13,3 +13,6 @@ serde_json.workspace = true
 pollster = "0.4"
 ureq = { version = "3", default-features = false, features = ["rustls"] }
 tiny_http = "0.12"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
