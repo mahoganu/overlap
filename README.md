@@ -57,6 +57,6 @@ OVERLAP_RELAY=wss://relay.example.org cargo build --release   # target/release/o
 |---|---|
 | `crates/core` | standardization, the code, the encrypted session, matching |
 | `crates/app` | the window, spreadsheet loading, the relay and its client |
-| `examples/` | made-up lists to try it with: `clinic.csv` and `shelter.csv` (100 people in common, matched several ways; made by `generate.py`), and a tiny `agency_a.csv` / `agency_b.xlsx` pair |
+| `examples/` | two made-up lists with 100 people in common: `clinic.csv`, and `shelter.csv` (also as `shelter.xlsx`) |
 
 The interface follows hyperborea's INDUSTRIAL design system, set in JetBrains Mono (OFL, `crates/app/assets/`). The word list is the [EFF short word list](https://www.eff.org/dice) (CC BY 3.0 US); see [NOTICE](NOTICE).

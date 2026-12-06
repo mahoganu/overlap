@@ -92,20 +92,20 @@ impl Default for App {
 /// data, so each screen can be checked (EFRAME_SCREENSHOT_TO saves a picture of it).
 fn preview() -> Option<Screen> {
     let which = std::env::var("OVERLAP_PREVIEW").ok()?;
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/agency_a.csv");
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/clinic.csv");
     let table = load::open(&path).ok()?;
     let mut setup = Setup::new(which == "join");
     setup.fields = Field::ALL.iter().map(|f| (*f, None)).collect();
     for (f, c) in detect(&table.header) {
         setup.fields.insert(f, Some(c));
     }
-    setup.share.insert(table.column("case_manager")?);
-    setup.file = Some(("agency_a.csv".into(), table));
+    setup.share.insert(table.column("Case Manager")?);
+    setup.file = Some(("clinic.csv".into(), table));
     setup.code = "4127-acorn-wiry".into();
     let plan = Plan {
         keys: overlap_core::fields::KEYS[..3].iter().map(|k| k.to_vec()).collect(),
-        my_share: vec!["case_manager".into()],
-        their_share: vec!["enrolled".into()],
+        my_share: vec!["Case Manager".into()],
+        their_share: vec!["bed".into()],
         my_bucket: 1024,
         their_bucket: 1024,
     };
@@ -207,11 +207,6 @@ impl Setup {
     }
 }
 
-fn example(table: &Table, col: usize) -> String {
-    let v = table.rows.iter().map(|r| r[col].trim()).find(|v| !v.is_empty()).unwrap_or("");
-    v.chars().take(22).collect()
-}
-
 fn setup(ui: &mut egui::Ui, s: &mut Setup, relay: &str) -> Option<Screen> {
     t::title(ui, if s.join { "Join" } else { "Start" });
     let mut n = 0;
@@ -261,10 +256,9 @@ fn setup(ui: &mut egui::Ui, s: &mut Setup, relay: &str) -> Option<Screen> {
     let mut new_error = None;
     if let Some((_, table)) = &s.file {
         sec(ui, "Columns that identify people");
-        egui::Grid::new("fields").num_columns(3).spacing([20.0, 6.0]).min_col_width(150.0).show(ui, |ui| {
+        egui::Grid::new("fields").num_columns(2).spacing([20.0, 6.0]).min_col_width(150.0).show(ui, |ui| {
             ui.label(label("Field").color(t::TEXT_3));
             ui.label(label("Your column").color(t::TEXT_3));
-            ui.label(label("Example").color(t::TEXT_3));
             ui.end_row();
             for f in Field::ALL {
                 let current = s.fields.get(&f).copied().flatten();
@@ -288,7 +282,6 @@ fn setup(ui: &mut egui::Ui, s: &mut Setup, relay: &str) -> Option<Screen> {
                         }
                     }
                 }
-                ui.label(text(&chosen.map(|c| example(table, c)).unwrap_or_default(), t::TEXT_3).size(12.0));
                 ui.end_row();
             }
         });

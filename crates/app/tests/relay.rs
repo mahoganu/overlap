@@ -46,39 +46,39 @@ fn two_apps_through_an_external_relay() {
 }
 
 fn exchange_via(relay: String) {
-    let a = job(&relay, Side::Start, "agency_a.csv", &["case_manager"]);
+    let a = job(&relay, Side::Start, "clinic.csv", &["Case Manager"]);
     let (code_tx, code_rx) = std::sync::mpsc::channel();
     let relay2 = relay.clone();
     let tb = std::thread::spawn(move || {
         let code: String = code_rx.recv().unwrap();
         // People type codes loosely.
         let typed = code.replace('-', " ").to_uppercase();
-        let b = job(&relay2, Side::Join(typed), "agency_b.csv", &["enrolled"]);
+        let b = job(&relay2, Side::Join(typed), "shelter.csv", &["bed"]);
         drive(&b, true, |_| {})
     });
     let ea = drive(&a, true, |c| code_tx.send(c).unwrap());
     let eb = tb.join().unwrap();
     let Event::Done { matched: ma, csv: ca, .. } = ea else { panic!("start side failed") };
     let Event::Done { matched: mb, csv: cb, .. } = eb else { panic!("join side failed") };
-    assert_eq!((ma, mb), (4, 4));
-    assert!(ca.contains("Partner: enrolled") && ca.contains("2024-05-06"));
-    assert!(cb.contains("Partner: case_manager") && cb.contains("J. Chen"));
+    assert_eq!((ma, mb), (100, 100));
+    assert!(ca.contains("Partner: bed"));
+    assert!(cb.contains("Partner: Case Manager"));
 }
 
 #[test]
 fn a_wrong_code_stops_both_and_the_room_is_gone() {
     let relay = start_relay();
-    let a = job(&relay, Side::Start, "agency_a.csv", &[]);
+    let a = job(&relay, Side::Start, "clinic.csv", &[]);
     let (code_tx, code_rx) = std::sync::mpsc::channel();
     let relay2 = relay.clone();
     let tb = std::thread::spawn(move || {
         let code: String = code_rx.recv().unwrap();
         let room = code.split('-').next().unwrap().to_string();
         let wrong = if code.ends_with("-acid") { format!("{room}-acid-acorn") } else { format!("{room}-acid-acid") };
-        let b = job(&relay2, Side::Join(wrong.clone()), "agency_b.csv", &[]);
+        let b = job(&relay2, Side::Join(wrong.clone()), "shelter.csv", &[]);
         let first = drive(&b, true, |_| {});
         // The same room cannot be tried again.
-        let again = job(&relay2, Side::Join(wrong), "agency_b.csv", &[]);
+        let again = job(&relay2, Side::Join(wrong), "shelter.csv", &[]);
         (first, drive(&again, true, |_| {}))
     });
     let ea = drive(&a, true, |c| code_tx.send(c).unwrap());
@@ -94,11 +94,11 @@ fn a_wrong_code_stops_both_and_the_room_is_gone() {
 #[test]
 fn declining_tells_the_partner() {
     let relay = start_relay();
-    let a = job(&relay, Side::Start, "agency_a.csv", &["case_manager"]);
+    let a = job(&relay, Side::Start, "clinic.csv", &["Case Manager"]);
     let (code_tx, code_rx) = std::sync::mpsc::channel();
     let relay2 = relay.clone();
     let tb = std::thread::spawn(move || {
-        let b = job(&relay2, Side::Join(code_rx.recv().unwrap()), "agency_b.csv", &[]);
+        let b = job(&relay2, Side::Join(code_rx.recv().unwrap()), "shelter.csv", &[]);
         drive(&b, false, |_| {})
     });
     let ea = drive(&a, true, |c| code_tx.send(c).unwrap());
@@ -110,7 +110,7 @@ fn declining_tells_the_partner() {
 #[test]
 fn cancel_interrupts_a_wait() {
     let relay = start_relay();
-    let a = job(&relay, Side::Start, "agency_a.csv", &[]);
+    let a = job(&relay, Side::Start, "clinic.csv", &[]);
     loop {
         if let Event::Code(_) = a.events.recv_timeout(Duration::from_secs(20)).expect("code") {
             break;
@@ -134,21 +134,26 @@ fn cancel_interrupts_a_wait() {
 #[test]
 fn an_excel_file_matches_like_its_csv() {
     let relay = start_relay();
-    let a = job(&relay, Side::Start, "agency_a.csv", &["case_manager"]);
+    let a = job(&relay, Side::Start, "clinic.csv", &["Case Manager"]);
     let (code_tx, code_rx) = std::sync::mpsc::channel();
     let relay2 = relay.clone();
     let tb = std::thread::spawn(move || {
-        let b = job(&relay2, Side::Join(code_rx.recv().unwrap()), "agency_b.xlsx", &["enrolled"]);
+        let b = job(&relay2, Side::Join(code_rx.recv().unwrap()), "shelter.xlsx", &["bed"]);
         drive(&b, true, |_| {})
     });
     let ea = drive(&a, true, |c| code_tx.send(c).unwrap());
     let Event::Done { matched, csv, .. } = ea else { panic!("start side failed") };
     let Event::Done { matched: mb, .. } = tb.join().unwrap() else { panic!("join side failed") };
-    assert_eq!((matched, mb), (4, 4), "dates as Excel dates and SSNs as numbers still match");
-    assert!(csv.contains("c1,123-45-6781,Ann,Lee,1990-03-04,20001,M. Ortiz,Social Security number,2024-01-02"), "{csv}");
+    assert_eq!((matched, mb), (100, 100), "Excel dates, numeric SSNs and ZIPs that lost their zeros still match");
+    assert_eq!(csv.matches("Social Security number").count(), 70);
 }
 
 #[test]
+/// The 100 shared people are recorded as two organizations would: 60 with the same details
+/// formatted differently and 10 under a nickname (both match on SSN), 15 with no SSN at the
+/// shelter and 5 with a mistyped SSN and different ZIP (name and birth date), 10 with a changed
+/// last name and no SSN (first name, birth date and ZIP). The clinic lists Jordan Ellison twice,
+/// so that match is ambiguous and left out. One shared person's bed looks like a formula.
 fn the_clinic_and_shelter_examples_match_as_designed() {
     let relay = start_relay();
     let a = job(&relay, Side::Start, "clinic.csv", &["Case Manager"]);

@@ -5,8 +5,22 @@ use overlap_core::fields::{detect, Mapping};
 use overlap_core::output::results_csv;
 use overlap_core::session::{handshake, mem_pair, MemChannel, Role};
 
-const A: &str = include_str!("../../../examples/agency_a.csv");
-const B: &str = include_str!("../../../examples/agency_b.csv");
+// c1/p1 share an SSN; c2/p2 a name and birth date (SSN typo); c3/p3 a first name, birth date and
+// ZIP (last name changed); c5/p5 a name and birth date. c4 and p4 are on one list only.
+const A: &str = "client_id,ssn,first,last,dob,zip,case_manager
+c1,123-45-6781,Ann,Lee,1990-03-04,20001,M. Ortiz
+c2,123-45-6782,Bob,Ray,1985-07-21,20002,J. Chen
+c3,,Cy,Fox,1970-01-15,20003,J. Chen
+c4,123-45-6784,Di,Kim,2001-12-31,20004,M. Ortiz
+c5,123-45-6785,Ed,Wu,1999-09-09,20005,=HYPERLINK(\"http://example.invalid\")
+";
+const B: &str = "person,SSN,First Name,Last Name,Date of Birth,ZIP,enrolled
+p1,123456781,ANN,LEE,03/04/1990,20001,2024-01-02
+p2,123-45-6799,Bob,Ray,7/21/1985,20002,2024-02-03
+p3,,Cy,Fox-Hill,1970-01-15,20003,2024-03-04
+p4,555-12-3456,Zed,Zim,1960-06-06,99999,2024-04-05
+p5,234-56-7890,Ed,Wu,1999-09-09,30000,2024-05-06
+";
 
 fn mapping(t: &Table, share: &[&str]) -> Mapping {
     Mapping { fields: detect(&t.header), share: share.iter().map(|s| t.column(s).unwrap()).collect() }
