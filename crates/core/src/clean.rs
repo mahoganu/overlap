@@ -4,7 +4,7 @@
 
 use unicode_normalization::UnicodeNormalization;
 
-use crate::terms::Field;
+use crate::fields::Field;
 
 pub const VERSION: u32 = 1;
 
@@ -63,7 +63,11 @@ pub fn date(v: &str, max_year: i32) -> Option<String> {
 
 /// Nine digits that could be a real SSN; known placeholders and invalid ranges are None.
 pub fn ssn(v: &str) -> Option<String> {
-    let d: String = v.chars().filter(|c| c.is_ascii_digit()).collect();
+    let mut d: String = v.chars().filter(|c| c.is_ascii_digit()).collect();
+    // Spreadsheets drop leading zeros from SSNs stored as numbers.
+    if (7..9).contains(&d.len()) && v.trim().bytes().all(|b| b.is_ascii_digit()) {
+        d = format!("{d:0>9}");
+    }
     if d.len() != 9 {
         return None;
     }
@@ -79,20 +83,15 @@ pub fn ssn(v: &str) -> Option<String> {
 }
 
 pub fn zip(v: &str) -> Option<String> {
-    let s = v.trim();
+    let t = v.trim();
+    // Spreadsheets drop leading zeros from ZIP codes stored as numbers (02134 -> 2134).
+    let padded = if (3..5).contains(&t.len()) && t.bytes().all(|b| b.is_ascii_digit()) { format!("{t:0>5}") } else { t.to_string() };
+    let s = padded.as_str();
     let digits = s.replace('-', "");
     let ok = (s.len() == 5 || s.len() == 9 || (s.len() == 10 && s.as_bytes()[5] == b'-'))
         && digits.bytes().all(|b| b.is_ascii_digit());
     let z = &digits.get(..5)?;
     (ok && *z != "00000").then(|| z.to_string())
-}
-
-pub fn sex(v: &str) -> Option<String> {
-    match v.trim().to_uppercase().as_str() {
-        "M" | "MALE" => Some("M".into()),
-        "F" | "FEMALE" => Some("F".into()),
-        _ => None,
-    }
 }
 
 pub fn email(v: &str) -> Option<String> {
@@ -121,11 +120,10 @@ pub fn phone(v: &str) -> Option<String> {
 
 pub fn field(f: Field, v: &str, max_year: i32) -> Option<String> {
     match f {
-        Field::First | Field::Middle | Field::Last => name(v),
+        Field::First | Field::Last => name(v),
         Field::Dob => date(v, max_year),
         Field::Ssn => ssn(v),
         Field::Zip => zip(v),
-        Field::Sex => sex(v),
         Field::Email => email(v),
         Field::Phone => phone(v),
     }
@@ -157,6 +155,7 @@ mod tests {
     #[test]
     fn ssns() {
         assert_eq!(ssn("123-45-6788").as_deref(), Some("123456788"));
+        assert_eq!(ssn("12345678").as_deref(), Some("012345678"));
         for v in ["000-12-3456", "666-12-3456", "912-34-5678", "123-00-4567", "123-45-0000", "111-11-1111", "123456789", "12345"] {
             assert_eq!(ssn(v), None, "{v}");
         }
@@ -166,9 +165,9 @@ mod tests {
     fn others() {
         assert_eq!(zip("20001-1234").as_deref(), Some("20001"));
         assert_eq!(zip("200011234").as_deref(), Some("20001"));
-        assert_eq!(zip("2000"), None);
+        assert_eq!(zip("2134").as_deref(), Some("02134"));
+        assert_eq!(zip("20"), None);
         assert_eq!(zip("00000"), None);
-        assert_eq!(sex("female").as_deref(), Some("F"));
         assert_eq!(email(" A.B@Example.org ").as_deref(), Some("a.b@example.org"));
         assert_eq!(email("nope"), None);
         assert_eq!(phone("+1 (202) 555-0143").as_deref(), Some("2025550143"));

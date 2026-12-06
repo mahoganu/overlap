@@ -1,61 +1,58 @@
-# overlap
+# Overlap
 
-Two organizations find the people they both serve, and swap the columns they agree on for those people only. Neither learns anything else about the other's records, apart from a row count rounded up to a power of two.
+Find the people you and another organization both serve, and share details about only those people. Nothing about anyone else leaves your computer.
 
-- **Matching:** RFC 9497 OPRF (ristretto255-SHA512, Meta's `voprf` crate). Tags flow in both directions in one padded batch. A cascade over linkage keys accepts only unambiguous matches, and both sides compare a hash of the pair list. Each side sends columns only for rows its own computation matched, so a dishonest partner cannot get data about people it does not already have.
-- **Session:** X25519 plus the invitation's 256-bit secret (Noise NNpsk-style), XChaCha20-Poly1305 frames and Padmé padding. The secret rotates after every run, and a run cut short heals on the next one.
-- **Transport:** one numbered mailbox, backed by a shared folder, an SFTP server, or `overlap mailbox-server`. Mailboxes only ever hold ciphertext.
-- **No hand-written cryptography:** curves, hashes and ciphers come from RustCrypto, dalek and voprf.
+## Using it
 
-The protocol is specified in [SPEC.md](SPEC.md).
+1. Download Overlap for your computer from the [latest release](../../releases/latest) and open it. Nothing to install, no account.
+2. One of you clicks **Start an exchange**, picks their spreadsheet (Excel or CSV), and gets a code like `4127-acorn-wiry`.
+3. Read the code to your partner over the phone. They click **Join an exchange**, type it, and pick their spreadsheet.
+4. Each of you checks which columns hold names, dates of birth and so on (Overlap guesses), and ticks anything you're willing to share about the people you have in common.
+5. Both screens show exactly what will happen. When you both click **Agree**, Overlap finds the shared people and you can save the results.
 
-## Two ways to use it
+Both of you need to have the app open at the same time, like a phone call. A code works once.
 
-**Browser, for one-off exchanges.** Download `overlap.html` from a release, check it against the signed `SHA256SUMS`, and open it from disk. Nothing is installed or stored, and your file never leaves the page. Both sides need a mailbox server (an `https://` address, or one on your own machine).
+**First launch.** Until the app is code-signed, Windows may say "Windows protected your PC": click **More info**, then **Run anyway**. On a Mac, open **System Settings → Privacy & Security** and click **Open Anyway**.
 
-**Command line, for recurring exchanges.** One binary per OS:
+## What each side learns
+
+- Which of your people are also on your partner's list, and which details matched (for example "Last name + First name + Date of birth").
+- The columns your partner agreed to share, for those people only.
+- Your partner's list size, rounded up (for example "at most 2,048 people").
+
+Nothing else. Names, dates and numbers are never sent in readable form. They're turned into one-time scrambled tags that only match when both sides hold the same value, so neither side can look anyone up, and the relay in between sees only scrambled data. If someone else tries the code, or a message is altered on the way, the exchange stops before anything is shared.
+
+People are matched on the first of these that both files have: Social Security number; last name + first name + date of birth; first name + date of birth + ZIP; last name + date of birth + ZIP; email; phone. Names are compared without accents, punctuation or suffixes, and dates in any common format. If a person's details match more than one person on the other list, they're left out rather than guessed.
+
+## How it works
+
+- **Code:** the room number lets the relay pair you. The two words are a password for SPAKE2 (a PAKE). Both apps derive the same key only if they used the same code, and an eavesdropper or the relay gets no chance to guess it offline.
+- **Matching:** each side computes RFC 9497 OPRF tags (ristretto255) of its key values under its own fresh key, and obtains the partner's tags of its own values blindly. Each side works out the matches itself and compares a hash of the result. A side sends details only for people its own computation matched, so a dishonest app can't get data about people it doesn't already have.
+- **Transport:** one WebSocket through the relay, XChaCha20-Poly1305 frames, Padmé padding.
+
+[SPEC.md](SPEC.md) has the details. All cryptography comes from maintained libraries (RustCrypto, dalek, Meta's `voprf`); none is hand-written here.
+
+## Running a relay
+
+The relay pairs two apps and forwards scrambled messages. It stores nothing and logs no addresses. Any always-on computer can run it for free:
 
 ```sh
-# inviter
-overlap init clients.csv                 # writes exchange.json; edit purpose, keys, columns, mailbox
-overlap invite exchange.json --token-out invitation.txt
-# partner
-overlap accept @invitation.txt their.csv # shows the terms, writes their exchange.json
-overlap check exchange.json their.csv
-# both, around the same time, and later from cron
-overlap run exchange.json INPUT.csv results/
+overlap relay 127.0.0.1:8787
 ```
 
-A browser party and a command-line party can exchange with each other over a mailbox server.
+To make it reachable as `wss://`, put it behind a free [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/) (`cloudflared tunnel --url http://127.0.0.1:8787`, or a named tunnel for a stable address), or any HTTPS reverse proxy. Release builds have the address compiled in from the `OVERLAP_RELAY` repository variable. People can change it under **Connection settings**, and both sides must use the same one.
 
-Mailbox locations: `https://host` (an `overlap mailbox-server`), a folder path both parties can reach, or `sftp://user@host/path`. SFTP uses OpenSSH with key authentication, and the host must already be in `known_hosts`.
-
-## Build
+## Building
 
 ```sh
 cargo test --workspace
-cargo build -p overlap --release                 # target/release/overlap
-rustup target add wasm32-unknown-unknown
-cargo install wasm-bindgen-cli --version 0.2.130
-cargo run -p xtask -- web                        # dist/overlap.html (+ .sha256)
+OVERLAP_RELAY=wss://relay.example.org cargo build --release   # target/release/overlap
 ```
-
-`web/tests/interop.ts` runs the built HTML's WebAssembly against the CLI through a mailbox server (see its header). CI runs it on every push. Tagging `v*` builds the binaries and the HTML, then signs `SHA256SUMS` with Sigstore.
-
-## Layout
 
 | path | contents |
 |---|---|
-| `crates/core` | protocol, matching, standardization, session; runtime-neutral |
-| `crates/cli` | the `overlap` binary: commands, folder / SFTP / HTTP mailboxes, the mailbox server |
-| `crates/web` | WebAssembly bindings for the browser app |
-| `web/` | the page template and UI (`app.js`) |
-| `xtask/` | builds the single-file HTML, pinning each inline script by hash in its CSP |
-| `examples/` | two small synthetic tables that overlap |
+| `crates/core` | standardization, the code, the encrypted session, matching |
+| `crates/app` | the window, spreadsheet loading, the relay and its client |
+| `examples/` | two small made-up lists that overlap (CSV and Excel) |
 
-## Known limits
-
-- A partner can test whether specific people are in your table by including them in its own. The row bucket caps how many it can test, and the weak-key check refuses keys whose values could be enumerated.
-- Each side learns which key matched for each of its own matched rows.
-- A hosted mailbox sees both parties' IP addresses, timing and padded sizes. Use a folder, SFTP or a self-hosted server to avoid a third party.
-- The SFTP backend has not yet been tested against a live server.
+The word list is the [EFF short word list](https://www.eff.org/dice) (CC BY 3.0 US); see [NOTICE](NOTICE).

@@ -1,22 +1,20 @@
 use std::fmt;
 
-/// Every error states what happened and, where there is one, what to do. None quotes a cell value.
+/// Every message is written for the person using the app: what happened, and what to do.
+/// None quotes a value from anyone's file.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Error {
-    /// The input, configuration or terms are wrong; nothing was sent.
+    /// Something about this side's file or choices.
     Usage(String),
-    /// The partner holds a different secret, or a handshake message was altered.
-    WrongSecret,
-    /// The partner started over after the session began.
-    PartnerRestarted,
-    /// The partner deviated from the protocol or a message failed authentication.
-    Protocol(String),
-    /// Nothing arrived in time.
-    Timeout(String),
-    /// The operator stopped the run.
-    Aborted,
-    /// The mailbox, the file system or the network failed.
-    Io(String),
+    /// The partner typed a different code, or someone else tried to join.
+    WrongCode,
+    /// The partner chose not to go ahead.
+    PartnerDeclined,
+    /// The partner's app broke the protocol, or a message was altered on the way.
+    Partner(String),
+    /// The relay, the network, or the partner went away.
+    Network(String),
+    Cancelled,
 }
 
 pub type Result<T> = std::result::Result<T, Error>;
@@ -25,16 +23,11 @@ impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Error::Usage(m) => write!(f, "{m}"),
-            Error::WrongSecret => write!(
-                f,
-                "your partner holds a different secret, or a message was altered. Nothing was sent. \
-                 If two runs in a row were cut short, re-invite."
-            ),
-            Error::PartnerRestarted => write!(f, "your partner restarted the run; run again"),
-            Error::Protocol(m) => write!(f, "the exchange stopped: {m}. Nothing further was sent"),
-            Error::Timeout(m) => write!(f, "timed out waiting for {m}"),
-            Error::Aborted => write!(f, "stopped"),
-            Error::Io(m) => write!(f, "{m}"),
+            Error::WrongCode => write!(f, "The code didn't match. Nothing was shared. Start again with a new code."),
+            Error::PartnerDeclined => write!(f, "Your partner chose not to go ahead. Nothing was shared."),
+            Error::Partner(m) => write!(f, "The exchange stopped because {m}. Nothing further was shared."),
+            Error::Network(m) => write!(f, "{m}"),
+            Error::Cancelled => write!(f, "Cancelled."),
         }
     }
 }
@@ -45,6 +38,6 @@ pub(crate) fn usage<T>(m: impl Into<String>) -> Result<T> {
     Err(Error::Usage(m.into()))
 }
 
-pub(crate) fn protocol<T>(m: impl Into<String>) -> Result<T> {
-    Err(Error::Protocol(m.into()))
+pub(crate) fn partner<T>(m: &str) -> Result<T> {
+    Err(Error::Partner(m.into()))
 }

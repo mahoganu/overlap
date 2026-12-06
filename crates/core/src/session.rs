@@ -1,73 +1,55 @@
-//! The authenticated, encrypted session over a mailbox.
-//!
-//! Handshake (Noise NNpsk-style, symmetric start): each side writes a hello holding a fresh
-//! X25519 key; both derive keys from HKDF(dh || psk, transcript) and exchange key-confirmation
-//! MACs before anything else. A side that holds a previous secret (after a cut run) also watches
-//! that secret's mailbox and moves there if its partner is waiting there.
+//! The encrypted session. SPAKE2 over the short code gives both sides the same key only if they
+//! typed the same code; key confirmation proves it before anything else is sent. Then every
+//! message is XChaCha20-Poly1305 with a counter nonce, padded with Padmé.
 
 use chacha20poly1305::aead::{Aead, KeyInit, Payload};
 use chacha20poly1305::{XChaCha20Poly1305, XNonce};
 use hkdf::Hkdf;
 use hmac::{Hmac, Mac};
-use rand_core::OsRng;
 use sha2::{Digest, Sha256};
+use spake2::{Ed25519Group, Identity, Password, Spake2};
+use std::sync::mpsc::{channel, Receiver, Sender};
 use subtle::ConstantTimeEq;
-use x25519_dalek::{PublicKey, StaticSecret};
 
-use crate::error::{protocol, Error, Result};
-use crate::mailbox::{mailbox_id, Backend, Env, Poller, Store, MAX_MESSAGE_BYTES};
-use crate::terms::Role;
-use crate::util::{hex, padme, random_bytes};
+use crate::error::{partner, Error, Result};
+use crate::util::padme;
 
-pub const PROTOCOL: u32 = 1;
-pub const MIN_PROTOCOL: u32 = 1;
-const MAGIC: &[u8; 4] = b"OVL1";
-const HELLO_LEN: usize = 4 + 4 + 4 + 8 + 32;
+/// One relay message is at most this large; longer messages are split.
+pub const MAX_FRAME: usize = 8 * 1024 * 1024;
 const CHUNK: usize = 4 * 1024 * 1024;
-const MAX_TOTAL: usize = 1 << 30;
+const MAX_MESSAGE: usize = 1 << 30;
 
-#[derive(Clone)]
-pub struct Secrets {
-    pub current: [u8; 32],
-    pub previous: Option<[u8; 32]>,
+/// Ordered, reliable delivery of opaque messages between the two apps.
+pub trait Channel {
+    fn send(&mut self, data: &[u8]) -> Result<()>;
+    fn recv(&mut self) -> Result<Vec<u8>>;
 }
 
-pub struct ConnectOptions {
-    pub role: Role,
-    /// How long to wait for the partner to appear.
-    pub timeout_ms: u64,
-    /// How long to wait for any single message once connected.
-    pub idle_ms: u64,
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Role {
+    /// Got the code and read it out.
+    Start,
+    /// Typed the code in.
+    Join,
 }
 
-struct Hello {
-    protocol: u32,
-    min_protocol: u32,
-    sid: String,
-    public: [u8; 32],
-}
-
-fn encode_hello(sid: &[u8; 8], public: &PublicKey) -> Vec<u8> {
-    [&MAGIC[..], &PROTOCOL.to_be_bytes(), &MIN_PROTOCOL.to_be_bytes(), sid, public.as_bytes()].concat()
-}
-
-fn decode_hello(b: &[u8]) -> Result<Hello> {
-    if b.len() != HELLO_LEN || &b[..4] != MAGIC {
-        return protocol("malformed hello");
+impl Role {
+    fn tag(self) -> &'static str {
+        match self {
+            Role::Start => "start",
+            Role::Join => "join",
+        }
     }
-    Ok(Hello {
-        protocol: u32::from_be_bytes(b[4..8].try_into().unwrap()),
-        min_protocol: u32::from_be_bytes(b[8..12].try_into().unwrap()),
-        sid: hex(&b[12..20]),
-        public: b[20..52].try_into().unwrap(),
-    })
 }
 
-fn tag(r: Role) -> &'static str {
-    match r {
-        Role::Inviter => "i",
-        Role::Acceptor => "a",
-    }
+pub struct Secure<C: Channel> {
+    ch: C,
+    role: Role,
+    out: XChaCha20Poly1305,
+    inp: XChaCha20Poly1305,
+    sent: u64,
+    received: u64,
 }
 
 fn hmac(key: &[u8], parts: &[&[u8]]) -> [u8; 32] {
@@ -76,6 +58,42 @@ fn hmac(key: &[u8], parts: &[&[u8]]) -> [u8; 32] {
         m.update(p);
     }
     m.finalize().into_bytes().into()
+}
+
+/// Run SPAKE2 over `code` and confirm both sides derived the same key.
+pub fn handshake<C: Channel>(mut ch: C, role: Role, code: &str) -> Result<Secure<C>> {
+    let (a, b) = (Identity::new(b"overlap/1 start"), Identity::new(b"overlap/1 join"));
+    let pw = Password::new(code.as_bytes());
+    let (state, mine) = match role {
+        Role::Start => Spake2::<Ed25519Group>::start_a(&pw, &a, &b),
+        Role::Join => Spake2::<Ed25519Group>::start_b(&pw, &a, &b),
+    };
+    ch.send(&mine)?;
+    let theirs = ch.recv()?;
+    if theirs.len() != mine.len() {
+        return partner("the handshake message was malformed");
+    }
+    let key = state.finish(&theirs).map_err(|_| Error::WrongCode)?;
+    let (ma, mb) = if role == Role::Start { (&mine, &theirs) } else { (&theirs, &mine) };
+    let th: [u8; 32] = Sha256::new().chain_update(b"overlap/1 transcript").chain_update(ma).chain_update(mb).finalize().into();
+    let mut okm = [0u8; 96];
+    Hkdf::<Sha256>::new(Some(&th), &key).expand(b"overlap/1 keys", &mut okm).expect("hkdf length");
+    let (k_sj, k_js, kc) = (&okm[..32], &okm[32..64], &okm[64..]);
+    let other = if role == Role::Start { Role::Join } else { Role::Start };
+    ch.send(&hmac(kc, &[role.tag().as_bytes(), &th]))?;
+    let confirm = ch.recv()?;
+    if !bool::from(confirm.as_slice().ct_eq(&hmac(kc, &[other.tag().as_bytes(), &th]))) {
+        return Err(Error::WrongCode);
+    }
+    let (k_out, k_in) = if role == Role::Start { (k_sj, k_js) } else { (k_js, k_sj) };
+    Ok(Secure {
+        ch,
+        role,
+        out: XChaCha20Poly1305::new_from_slice(k_out).expect("key"),
+        inp: XChaCha20Poly1305::new_from_slice(k_in).expect("key"),
+        sent: 0,
+        received: 0,
+    })
 }
 
 fn nonce(n: u64) -> XNonce {
@@ -88,27 +106,14 @@ fn aad(dir: &str, n: u64, last: u8) -> Vec<u8> {
     [format!("overlap/1 frame {dir}").as_bytes(), &n.to_be_bytes(), &[last]].concat()
 }
 
-pub struct Session<S: Store> {
-    store: S,
-    me: &'static str,
-    them: &'static str,
-    sid: String,
-    psid: String,
-    out: XChaCha20Poly1305,
-    inp: XChaCha20Poly1305,
-    sent: u64,
-    received: u64,
-    idle_ms: u64,
-    /// The secret both sides store after a completed run.
-    pub next_secret: [u8; 32],
-    /// True when the run met under the previous secret: it heals a cut run.
-    pub used_previous: bool,
-}
+impl<C: Channel> Secure<C> {
+    pub fn role(&self) -> Role {
+        self.role
+    }
 
-impl<S: Store> Session<S> {
-    pub async fn send(&mut self, data: &[u8]) -> Result<()> {
-        if data.len() > MAX_TOTAL {
-            return protocol("message too large");
+    pub fn send(&mut self, data: &[u8]) -> Result<()> {
+        if data.len() > MAX_MESSAGE {
+            return Err(Error::Usage("The file is too large to send.".into()));
         }
         let mut padded = vec![0u8; padme(data.len() + 4)];
         padded[..4].copy_from_slice(&(data.len() as u32).to_be_bytes());
@@ -117,200 +122,128 @@ impl<S: Store> Session<S> {
         for (i, chunk) in chunks.iter().enumerate() {
             let last = u8::from(i + 1 == chunks.len());
             self.sent += 1;
-            let n = self.sent;
             let ct = self
                 .out
-                .encrypt(&nonce(n), Payload { msg: chunk, aad: &aad(self.me, n, last) })
-                .map_err(|_| Error::Protocol("encryption failed".into()))?;
-            let mut msg = Vec::with_capacity(ct.len() + 1);
-            msg.push(last);
-            msg.extend_from_slice(&ct);
-            self.store.put(&format!("{}-{}-{n}", self.me, self.sid), &msg).await?;
+                .encrypt(&nonce(self.sent), Payload { msg: chunk, aad: &aad(self.role.tag(), self.sent, last) })
+                .expect("encrypt");
+            self.ch.send(&[&[last][..], &ct].concat())?;
         }
         Ok(())
     }
 
-    pub async fn recv(&mut self, env: &impl Env) -> Result<Vec<u8>> {
+    pub fn recv(&mut self) -> Result<Vec<u8>> {
+        let other = if self.role == Role::Start { Role::Join } else { Role::Start };
         let mut all = Vec::new();
         loop {
-            self.received += 1;
-            let n = self.received;
-            let name = format!("{}-{}-{n}", self.them, self.psid);
-            let mut poller = Poller::new(env, self.idle_ms);
-            let msg = loop {
-                if let Some(m) = self.store.get(&name, poller.hold(env)).await? {
-                    break m;
-                }
-                match self.store.get(&format!("hello-{}", self.them), 0).await? {
-                    Some(h) if decode_hello(&h)?.sid == self.psid => {}
-                    _ => return Err(Error::PartnerRestarted),
-                }
-                poller.wait(env, "your partner's next message").await?;
-            };
-            if msg.len() < 17 || msg.len() > MAX_MESSAGE_BYTES || msg[0] > 1 {
-                return protocol("malformed frame");
+            let msg = self.ch.recv()?;
+            if msg.len() < 17 || msg.len() > MAX_FRAME || msg[0] > 1 {
+                return partner("a message was malformed");
             }
-            let last = msg[0];
+            self.received += 1;
             let pt = self
                 .inp
-                .decrypt(&nonce(n), Payload { msg: &msg[1..], aad: &aad(self.them, n, last) })
-                .map_err(|_| Error::Protocol("a message failed authentication".into()))?;
+                .decrypt(&nonce(self.received), Payload { msg: &msg[1..], aad: &aad(other.tag(), self.received, msg[0]) })
+                .map_err(|_| Error::Partner("a message was altered on the way".into()))?;
             all.extend_from_slice(&pt);
-            if all.len() > MAX_TOTAL + 4 {
-                return protocol("message too large");
+            if all.len() > MAX_MESSAGE + 4 {
+                return partner("a message was too large");
             }
-            if last == 1 {
+            if msg[0] == 1 {
                 break;
             }
         }
-        if all.len() < 4 {
-            return protocol("bad padding");
-        }
-        let len = u32::from_be_bytes(all[..4].try_into().unwrap()) as usize;
-        if len + 4 > all.len() {
-            return protocol("bad padding");
-        }
-        all.truncate(len + 4);
-        all.drain(..4);
-        Ok(all)
-    }
-
-    pub async fn send_json<T: serde::Serialize>(&mut self, x: &T) -> Result<()> {
-        self.send(&serde_json::to_vec(x).expect("serialize")).await
-    }
-
-    pub async fn recv_json<T: serde::de::DeserializeOwned>(&mut self, env: &impl Env) -> Result<T> {
-        let b = self.recv(env).await?;
-        serde_json::from_slice(&b).map_err(|_| Error::Protocol("your partner sent malformed data".into()))
-    }
-
-    /// Remove this side's messages except the last, which the partner may still be reading.
-    /// The next run removes that one from its previous-secret mailbox.
-    pub async fn close(self) -> Result<()> {
-        let last = format!("{}-{}-{}", self.me, self.sid, self.sent);
-        for n in self.store.list(&format!("{}-{}-", self.me, self.sid)).await? {
-            if n != last {
-                self.store.del(&n).await?;
+        let len = all.get(..4).map(|b| u32::from_be_bytes(b.try_into().unwrap()) as usize);
+        match len {
+            Some(len) if len + 4 <= all.len() => {
+                all.truncate(len + 4);
+                all.drain(..4);
+                Ok(all)
             }
+            _ => partner("a message had bad padding"),
         }
-        self.store.del(&format!("hello-{}", self.me)).await
+    }
+
+    pub fn send_json<T: serde::Serialize>(&mut self, x: &T) -> Result<()> {
+        self.send(&serde_json::to_vec(x).expect("serialize"))
+    }
+
+    pub fn recv_json<T: serde::de::DeserializeOwned>(&mut self) -> Result<T> {
+        serde_json::from_slice(&self.recv()?).map_err(|_| Error::Partner("your partner sent something unexpected".into()))
     }
 }
 
-/// Meet the partner in the mailbox and complete the handshake.
-pub async fn connect<B: Backend>(
-    backend: &B,
-    env: &impl Env,
-    secrets: &Secrets,
-    o: &ConnectOptions,
-) -> Result<Session<B::Store>> {
-    let me = tag(o.role);
-    let them = tag(o.role.other());
-    let sid_raw = random_bytes::<8>();
-    let sid = hex(&sid_raw);
-    let eph = StaticSecret::random_from_rng(OsRng);
-    let hello = encode_hello(&sid_raw, &PublicKey::from(&eph));
+/// Two connected in-memory channels, for tests.
+pub struct MemChannel {
+    tx: Sender<Vec<u8>>,
+    rx: Receiver<Vec<u8>>,
+}
 
-    let mut cands = vec![(secrets.current, false)];
-    if let Some(p) = secrets.previous {
-        if p != secrets.current {
-            cands.push((p, true));
-        }
+pub fn mem_pair() -> (MemChannel, MemChannel) {
+    let (t1, r1) = channel();
+    let (t2, r2) = channel();
+    (MemChannel { tx: t1, rx: r2 }, MemChannel { tx: t2, rx: r1 })
+}
+
+impl Channel for MemChannel {
+    fn send(&mut self, data: &[u8]) -> Result<()> {
+        self.tx.send(data.to_vec()).map_err(|_| Error::Network("Your partner disconnected.".into()))
     }
-    let mut boxes = Vec::new();
-    for (secret, previous) in cands {
-        let store = backend.open(&mailbox_id(&secret))?;
-        for n in store.list(&format!("{me}-")).await? {
-            store.del(&n).await?;
-        }
-        store.del(&format!("hello-{me}")).await?;
-        boxes.push((secret, previous, store));
+    fn recv(&mut self) -> Result<Vec<u8>> {
+        self.rx.recv().map_err(|_| Error::Network("Your partner disconnected.".into()))
     }
-    let mut at = 0;
-    boxes[0].2.put(&format!("hello-{me}"), &hello).await?;
-    env.status("waiting for your partner");
+}
 
-    let mut poller = Poller::new(env, o.timeout_ms);
-    loop {
-        let (k, ph_raw) = 'found: loop {
-            for (k, b) in boxes.iter().enumerate() {
-                let hold = if k == at { poller.hold(env) } else { 0 };
-                if let Some(h) = b.2.get(&format!("hello-{them}"), hold).await? {
-                    break 'found (k, h);
-                }
-            }
-            poller.wait(env, "your partner").await?;
-        };
-        if k != at {
-            boxes[at].2.del(&format!("hello-{me}")).await?;
-            at = k;
-            boxes[at].2.put(&format!("hello-{me}"), &hello).await?;
-        }
-        let ph = decode_hello(&ph_raw)?;
-        if ph.protocol < MIN_PROTOCOL || PROTOCOL < ph.min_protocol {
-            return Err(Error::Usage(format!(
-                "your partner runs protocol {} (needs at least {}); this copy runs {PROTOCOL}. \
-                 The older side must update.",
-                ph.protocol, ph.min_protocol
-            )));
-        }
-        let (secret, previous, store) = &boxes[at];
-        let (hi, ha) = if me == "i" { (&hello, &ph_raw) } else { (&ph_raw, &hello) };
-        let th: [u8; 32] = Sha256::new().chain_update(b"overlap/1 handshake").chain_update(hi).chain_update(ha)
-            .finalize().into();
-        let shared = eph.diffie_hellman(&PublicKey::from(ph.public));
-        if !shared.was_contributory() {
-            return protocol("your partner sent an invalid key");
-        }
-        let mut okm = [0u8; 128];
-        Hkdf::<Sha256>::new(Some(&th), &[shared.as_bytes().as_slice(), secret].concat())
-            .expand(b"overlap/1 keys", &mut okm)
-            .expect("hkdf length");
-        let kc = &okm[64..96];
-        let role_byte = |r: &str| [if r == "i" { 1u8 } else { 2u8 }];
-        let mine = hmac(kc, &[&role_byte(me), &th]);
-        let theirs = hmac(kc, &[&role_byte(them), &th]);
-        let psid_raw: Vec<u8> = (0..8).map(|i| u8::from_str_radix(&ph.sid[2 * i..2 * i + 2], 16).unwrap()).collect();
-        store.put(&format!("{me}-{sid}-0"), &[psid_raw.as_slice(), &mine].concat()).await?;
-        env.status("checking your partner's key");
+#[cfg(test)]
+mod tests {
+    use super::*;
 
-        let mut confirm_poll = Poller::new(env, o.timeout_ms);
-        let got: Option<Vec<u8>> = loop {
-            if let Some(c) = store.get(&format!("{them}-{}-0", ph.sid), confirm_poll.hold(env)).await? {
-                if c.len() == 40 && c[..8] == sid_raw {
-                    break Some(c[8..].to_vec());
+    fn pair(code_a: &str, code_b: &str) -> (Result<Secure<MemChannel>>, Result<Secure<MemChannel>>) {
+        let (a, b) = mem_pair();
+        let (ca, cb) = (code_a.to_string(), code_b.to_string());
+        let t = std::thread::spawn(move || handshake(b, Role::Join, &cb));
+        (handshake(a, Role::Start, &ca), t.join().unwrap())
+    }
+
+    #[test]
+    fn same_code_talks_and_pads() {
+        let (a, b) = pair("12-acid-acorn", "12-acid-acorn");
+        let (mut a, mut b) = (a.unwrap(), b.unwrap());
+        let big = vec![7u8; CHUNK * 2 + 5];
+        a.send(b"hello").unwrap();
+        a.send(&big).unwrap();
+        assert_eq!(b.recv().unwrap(), b"hello");
+        assert_eq!(b.recv().unwrap(), big);
+        b.send(b"back").unwrap();
+        assert_eq!(a.recv().unwrap(), b"back");
+    }
+
+    #[test]
+    fn different_code_is_refused_on_both_sides() {
+        let (a, b) = pair("12-acid-acorn", "12-acid-acre");
+        assert_eq!(a.err(), Some(Error::WrongCode));
+        assert_eq!(b.err(), Some(Error::WrongCode));
+    }
+
+    #[test]
+    fn altered_frames_are_refused() {
+        struct Flip(MemChannel);
+        impl Channel for Flip {
+            fn send(&mut self, d: &[u8]) -> Result<()> {
+                self.0.send(d)
+            }
+            fn recv(&mut self) -> Result<Vec<u8>> {
+                let mut m = self.0.recv()?;
+                if m.len() > 40 {
+                    let n = m.len() - 1;
+                    m[n] ^= 1;
                 }
+                Ok(m)
             }
-            match store.get(&format!("hello-{them}"), 0).await? {
-                Some(h) if decode_hello(&h)?.sid == ph.sid => {}
-                _ => break None,
-            }
-            confirm_poll.wait(env, "your partner's key confirmation").await?;
-        };
-        let Some(c) = got else {
-            env.status("your partner restarted; meeting again");
-            continue;
-        };
-        if !bool::from(c.ct_eq(&theirs)) {
-            return Err(Error::WrongSecret);
         }
-        let (k_out, k_in) = if me == "i" { (&okm[..32], &okm[32..64]) } else { (&okm[32..64], &okm[..32]) };
-        env.status(if *previous { "connected (recovering an interrupted run)" } else { "connected" });
-        let used_previous = *previous;
-        let store = boxes.swap_remove(at).2;
-        return Ok(Session {
-            store,
-            me,
-            them,
-            sid,
-            psid: ph.sid,
-            out: XChaCha20Poly1305::new_from_slice(k_out).expect("key"),
-            inp: XChaCha20Poly1305::new_from_slice(k_in).expect("key"),
-            sent: 0,
-            received: 0,
-            idle_ms: o.idle_ms,
-            next_secret: okm[96..128].try_into().unwrap(),
-            used_previous,
-        });
+        let (a, b) = mem_pair();
+        let t = std::thread::spawn(move || handshake(Flip(b), Role::Join, "1-acid-acorn").map(|mut s| s.recv()));
+        let mut a = handshake(a, Role::Start, "1-acid-acorn").unwrap();
+        a.send(&[1u8; 100]).unwrap();
+        assert!(matches!(t.join().unwrap().unwrap(), Err(Error::Partner(_))));
     }
 }

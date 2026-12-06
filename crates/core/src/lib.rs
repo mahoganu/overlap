@@ -1,20 +1,16 @@
-//! overlap: two parties learn which records they share, and swap agreed columns for those
-//! records only, without revealing anything else about the records they do not share.
-//!
-//! The crate is runtime-neutral: the transport ([`mailbox::Store`]), timers ([`mailbox::Env`])
-//! and parallelism ([`ops::Pool`]) are supplied by the native CLI or the WebAssembly build.
+//! overlap: two people each open a spreadsheet, one reads a short code to the other, and both
+//! learn which people they have in common, plus any columns they agreed to share for those
+//! people only. Nothing else about anyone in either file is revealed.
 
 pub mod clean;
+pub mod code;
 pub mod csv;
 pub mod error;
 pub mod exchange;
-pub mod invite;
-pub mod keys;
-pub mod mailbox;
+pub mod fields;
 pub mod ops;
 pub mod output;
 pub mod session;
-pub mod terms;
 pub mod util;
 
 pub use error::{Error, Result};

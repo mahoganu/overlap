@@ -1,7 +1,5 @@
 //! Small helpers: randomness, encodings, padding sizes.
 
-use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use base64::Engine;
 use rand_core::{OsRng, RngCore};
 
 pub fn random_bytes<const N: usize>() -> [u8; N] {
@@ -18,14 +16,6 @@ pub fn hex(b: &[u8]) -> String {
         s.push(H[(x & 15) as usize] as char);
     }
     s
-}
-
-pub fn b64u(b: &[u8]) -> String {
-    URL_SAFE_NO_PAD.encode(b)
-}
-
-pub fn from_b64u(s: &str) -> Option<Vec<u8>> {
-    URL_SAFE_NO_PAD.decode(s.trim()).ok()
 }
 
 /// Uniform Fisher-Yates permutation of 0..n from the OS CSPRNG.

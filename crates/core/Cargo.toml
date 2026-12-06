@@ -1,6 +1,6 @@
 [package]
 name = "overlap-core"
-description = "Two-party private record matching: protocol, matching and standardization"
+description = "Private record matching between two people: protocol, matching and standardization"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -9,18 +9,13 @@ license.workspace = true
 [dependencies]
 voprf.workspace = true
 curve25519-dalek.workspace = true
-x25519-dalek.workspace = true
+spake2.workspace = true
 sha2.workspace = true
 hkdf.workspace = true
 hmac.workspace = true
 chacha20poly1305.workspace = true
 subtle.workspace = true
 rand_core.workspace = true
-getrandom.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-base64.workspace = true
 unicode-normalization.workspace = true
-
-[dev-dependencies]
-pollster = "0.4"

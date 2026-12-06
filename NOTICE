@@ -1,0 +1,6 @@
+Overlap
+Licensed under the Apache License, Version 2.0.
+
+crates/core/src/words.txt is the EFF Short Wordlist 1 by the Electronic Frontier Foundation,
+https://www.eff.org/dice, licensed under CC BY 3.0 US
+(https://creativecommons.org/licenses/by/3.0/us/). The word "yo-yo" is written "yoyo".
