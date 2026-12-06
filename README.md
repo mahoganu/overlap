@@ -12,7 +12,9 @@ Find the people you and another organization both serve, and share details about
 
 Both of you need to have the app open at the same time, like a phone call. A code works once.
 
-**First launch.** Until the app is code-signed, Windows may say "Windows protected your PC": click **More info**, then **Run anyway**. On a Mac, open **System Settings → Privacy & Security** and click **Open Anyway**.
+**First launch.** Overlap isn't signed by Apple or Microsoft yet, so each warns the first time:
+- **Mac:** unzip `Overlap-mac.zip` and drag **Overlap** to Applications. The first time you open it, macOS says it can't check it for malware. Click **Done**, open **System Settings → Privacy & Security**, scroll down, click **Open Anyway**, and confirm. After that it opens normally. It runs on Apple silicon and Intel Macs.
+- **Windows:** if it says "Windows protected your PC", click **More info**, then **Run anyway**.
 
 ## What each side learns
 

@@ -22,7 +22,8 @@ pub fn run() -> eframe::Result {
         viewport: egui::ViewportBuilder::default()
             .with_title("Overlap")
             .with_inner_size([840.0, 760.0])
-            .with_min_inner_size([600.0, 560.0]),
+            .with_min_inner_size([600.0, 560.0])
+            .with_icon(eframe::icon_data::from_png_bytes(include_bytes!("../assets/icon.png")).unwrap_or_default()),
         ..Default::default()
     };
     #[cfg(feature = "screenshot")]

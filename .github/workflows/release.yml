@@ -10,7 +10,6 @@ jobs:
       matrix:
         include:
           - { os: windows-latest, target: x86_64-pc-windows-msvc, file: overlap.exe, name: Overlap-windows.exe }
-          - { os: macos-latest, target: aarch64-apple-darwin, file: overlap, name: Overlap-mac }
           - { os: ubuntu-latest, target: x86_64-unknown-linux-gnu, file: overlap, name: Overlap-linux }
     runs-on: ${{ matrix.os }}
     env:
@@ -27,8 +26,43 @@ jobs:
         run: mkdir out && cp "target/${{ matrix.target }}/release/${{ matrix.file }}" "out/${{ matrix.name }}"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: "${{ matrix.name }}", path: out/* }
+  macos:
+    runs-on: macos-latest
+    env:
+      OVERLAP_RELAY: ${{ vars.OVERLAP_RELAY }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Refuse to build without a relay address
+        run: test -n "$OVERLAP_RELAY" || { echo "Set the OVERLAP_RELAY repository variable"; exit 1; }
+      - run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - run: |
+          cargo build -p overlap --release --locked --target aarch64-apple-darwin
+          cargo build -p overlap --release --locked --target x86_64-apple-darwin
+      - name: Assemble Overlap.app (universal, ad-hoc signed)
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          version="${version%%-*}"
+          app=Overlap.app
+          mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+          lipo -create -output "$app/Contents/MacOS/Overlap"             target/aarch64-apple-darwin/release/overlap target/x86_64-apple-darwin/release/overlap
+          sed "s/__VERSION__/$version/g" packaging/macos/Info.plist > "$app/Contents/Info.plist"
+          plutil -lint "$app/Contents/Info.plist"
+          mkdir Overlap.iconset
+          for s in 16 32 128 256 512; do
+            sips -z $s $s crates/app/assets/icon.png --out "Overlap.iconset/icon_${s}x${s}.png" > /dev/null
+            sips -z $((s * 2)) $((s * 2)) crates/app/assets/icon.png --out "Overlap.iconset/icon_${s}x${s}@2x.png" > /dev/null
+          done
+          iconutil -c icns Overlap.iconset -o "$app/Contents/Resources/Overlap.icns"
+          codesign --force --deep --sign - "$app"
+          codesign --verify --deep --strict "$app"
+          lipo -info "$app/Contents/MacOS/Overlap"
+          mkdir out
+          ditto -c -k --keepParent "$app" out/Overlap-mac.zip
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: Overlap-mac.zip, path: out/Overlap-mac.zip }
   publish:
-    needs: build
+    needs: [build, macos]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -46,4 +80,4 @@ jobs:
           OVERLAP_RELAY: ${{ vars.OVERLAP_RELAY }}
         run: |
           pre=""; case "$GITHUB_REF_NAME" in *-*) pre="--prerelease";; esac
-          gh release create "$GITHUB_REF_NAME" dist/* $pre --repo "$GITHUB_REPOSITORY" --title "Overlap $GITHUB_REF_NAME" --notes "Download the file for your computer and open it. See the README for the first-launch steps. Relay: $OVERLAP_RELAY"
+          gh release create "$GITHUB_REF_NAME" dist/* $pre --repo "$GITHUB_REPOSITORY" --title "Overlap $GITHUB_REF_NAME" --notes "Windows: Overlap-windows.exe. Mac: unzip Overlap-mac.zip and move Overlap to Applications. Linux: Overlap-linux. First-launch steps are in the README. Relay: $OVERLAP_RELAY"
