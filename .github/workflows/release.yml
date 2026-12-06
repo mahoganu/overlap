@@ -43,5 +43,7 @@ jobs:
           cosign sign-blob --yes --bundle SHA256SUMS.sigstore.json SHA256SUMS
       - env:
           GH_TOKEN: ${{ github.token }}
+          OVERLAP_RELAY: ${{ vars.OVERLAP_RELAY }}
         run: |
-          gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --title "Overlap $GITHUB_REF_NAME" --notes "Download the file for your computer and open it. See the README for the first-launch steps."
+          pre=""; case "$GITHUB_REF_NAME" in *-*) pre="--prerelease";; esac
+          gh release create "$GITHUB_REF_NAME" dist/* $pre --repo "$GITHUB_REPOSITORY" --title "Overlap $GITHUB_REF_NAME" --notes "Download the file for your computer and open it. See the README for the first-launch steps. Relay: $OVERLAP_RELAY"
