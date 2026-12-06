@@ -12,6 +12,12 @@ fn main() {
             }
         }
         Some("--version") => println!("overlap {}", env!("CARGO_PKG_VERSION")),
+        #[cfg(not(feature = "gui"))]
+        _ => {
+            eprintln!("This build has no window. Usage: overlap relay [ADDRESS:PORT]");
+            std::process::exit(64);
+        }
+        #[cfg(feature = "gui")]
         _ => {
             if let Err(e) = overlap::gui::run() {
                 eprintln!("overlap: {e}");
