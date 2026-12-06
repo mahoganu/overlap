@@ -35,7 +35,17 @@ fn drive(j: &Job, agree: bool, on_code: impl FnOnce(String)) -> Event {
 
 #[test]
 fn two_apps_find_shared_people_through_the_relay() {
-    let relay = start_relay();
+    exchange_via(start_relay());
+}
+
+/// `OVERLAP_TEST_RELAY=ws://host:port cargo test -p overlap --test relay -- --ignored`
+#[test]
+#[ignore = "needs a running relay named in OVERLAP_TEST_RELAY"]
+fn two_apps_through_an_external_relay() {
+    exchange_via(std::env::var("OVERLAP_TEST_RELAY").expect("set OVERLAP_TEST_RELAY"));
+}
+
+fn exchange_via(relay: String) {
     let a = job(&relay, Side::Start, "agency_a.csv", &["case_manager"]);
     let (code_tx, code_rx) = std::sync::mpsc::channel();
     let relay2 = relay.clone();
