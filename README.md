@@ -42,6 +42,10 @@ overlap relay 127.0.0.1:8787
 
 To make it reachable as `wss://`, put it behind a free [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/) (`cloudflared tunnel --url http://127.0.0.1:8787`, or a named tunnel for a stable address), or any HTTPS reverse proxy. Release builds have the address compiled in from the `OVERLAP_RELAY` repository variable. People can change it under **Connection settings**, and both sides must use the same one.
 
+## Trying it
+
+One side opens `examples/clinic.csv` and shares `Case Manager`, the other opens `examples/shelter.csv` and shares `bed`. Expect 100 people on both lists: 70 matched on SSN, 20 on name and birth date, 10 on first name, birth date and ZIP.
+
 ## Building
 
 ```sh
@@ -53,6 +57,6 @@ OVERLAP_RELAY=wss://relay.example.org cargo build --release   # target/release/o
 |---|---|
 | `crates/core` | standardization, the code, the encrypted session, matching |
 | `crates/app` | the window, spreadsheet loading, the relay and its client |
-| `examples/` | two small made-up lists that overlap (CSV and Excel) |
+| `examples/` | made-up lists to try it with: `clinic.csv` and `shelter.csv` (100 people in common, matched several ways; made by `generate.py`), and a tiny `agency_a.csv` / `agency_b.xlsx` pair |
 
-The word list is the [EFF short word list](https://www.eff.org/dice) (CC BY 3.0 US); see [NOTICE](NOTICE).
+The interface follows hyperborea's INDUSTRIAL design system, set in JetBrains Mono (OFL, `crates/app/assets/`). The word list is the [EFF short word list](https://www.eff.org/dice) (CC BY 3.0 US); see [NOTICE](NOTICE).

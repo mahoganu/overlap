@@ -147,3 +147,25 @@ fn an_excel_file_matches_like_its_csv() {
     assert_eq!((matched, mb), (4, 4), "dates as Excel dates and SSNs as numbers still match");
     assert!(csv.contains("c1,123-45-6781,Ann,Lee,1990-03-04,20001,M. Ortiz,Social Security number,2024-01-02"), "{csv}");
 }
+
+#[test]
+fn the_clinic_and_shelter_examples_match_as_designed() {
+    let relay = start_relay();
+    let a = job(&relay, Side::Start, "clinic.csv", &["Case Manager"]);
+    let (code_tx, code_rx) = std::sync::mpsc::channel();
+    let relay2 = relay.clone();
+    let tb = std::thread::spawn(move || {
+        let b = job(&relay2, Side::Join(code_rx.recv().unwrap()), "shelter.csv", &["bed"]);
+        drive(&b, true, |_| {})
+    });
+    let ea = drive(&a, true, |c| code_tx.send(c).unwrap());
+    let Event::Done { matched, ambiguous, csv } = ea else { panic!("clinic side failed") };
+    let Event::Done { matched: mb, csv: cb, .. } = tb.join().unwrap() else { panic!("shelter side failed") };
+    assert_eq!((matched, mb), (100, 100), "every shared person, by the path the generator designed");
+    assert!(ambiguous > 0, "the duplicated clinic record is left out");
+    assert!(!csv.contains("Ellison") && !cb.contains("Ellison"));
+    for (key, n) in [("Social Security number", 70), ("Last name + First name + Date of birth", 20), ("First name + Date of birth + ZIP code", 10)] {
+        assert_eq!(csv.matches(key).count(), n, "{key}");
+    }
+    assert!(csv.contains("'=HYPERLINK"), "the formula-looking bed value arrives neutralized");
+}

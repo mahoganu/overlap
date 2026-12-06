@@ -85,6 +85,23 @@ pub fn join(relay: &str, room: u32) -> Result<(Link, Cancel)> {
     }
 }
 
+/// Close politely: send a close frame and drain what's still arriving. Dropping a socket that
+/// holds unread data makes Windows reset the connection, and the relay can then lose our last
+/// message (for example "I decline") before forwarding it.
+impl Drop for Link {
+    fn drop(&mut self) {
+        let timeout = Some(Duration::from_secs(2));
+        let _ = match self.ws.get_ref() {
+            MaybeTlsStream::Plain(s) => s.set_read_timeout(timeout),
+            MaybeTlsStream::Rustls(s) => s.get_ref().set_read_timeout(timeout),
+            _ => Ok(()),
+        };
+        if self.ws.close(None).is_ok() {
+            while self.ws.read().is_ok() {}
+        }
+    }
+}
+
 impl Channel for Link {
     fn send(&mut self, data: &[u8]) -> Result<()> {
         self.ws.send(Message::Binary(data.to_vec().into())).map_err(|_| lost())

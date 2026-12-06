@@ -18,3 +18,5 @@ tungstenite = { version = "0.30", features = ["rustls-tls-webpki-roots"] }
 # The window. Build with --no-default-features for a headless relay (no desktop libraries needed).
 default = ["gui"]
 gui = ["dep:eframe", "dep:rfd"]
+# Development only: render with OpenGL so EFRAME_SCREENSHOT_TO=file.png can capture a screen.
+screenshot = ["gui", "eframe/glow", "eframe/__screenshot"]

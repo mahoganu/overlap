@@ -1,9 +1,10 @@
 //! The window: Start or Join, pick a spreadsheet, confirm the columns, read or type a code,
-//! agree, save the results.
+//! agree, save the results. Styled after hyperborea's INDUSTRIAL design system (theme.rs).
 
 use crate::flow::{self, Event, Job, Side};
 use crate::load;
-use eframe::egui::{self, Color32, RichText};
+use crate::theme::{self as t, label, text};
+use eframe::egui::{self, Margin, RichText};
 use overlap_core::csv::Table;
 use overlap_core::exchange::Plan;
 use overlap_core::fields::{detect, key_label, keys_for, Field, Mapping};
@@ -16,28 +17,23 @@ pub const DEFAULT_RELAY: &str = match option_env!("OVERLAP_RELAY") {
 };
 
 pub fn run() -> eframe::Result {
-    let opts = eframe::NativeOptions {
+    #[allow(unused_mut)]
+    let mut opts = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("Overlap")
-            .with_inner_size([760.0, 720.0])
-            .with_min_inner_size([560.0, 520.0]),
+            .with_inner_size([840.0, 760.0])
+            .with_min_inner_size([600.0, 560.0]),
         ..Default::default()
     };
+    #[cfg(feature = "screenshot")]
+    {
+        opts.renderer = eframe::Renderer::Glow;
+    }
     eframe::run_native(
         "Overlap",
         opts,
         Box::new(|cc| {
-            cc.egui_ctx.all_styles_mut(|s| {
-                for (ts, font) in s.text_styles.iter_mut() {
-                    font.size = match ts {
-                        egui::TextStyle::Heading => 26.0,
-                        egui::TextStyle::Small => 13.5,
-                        _ => 16.5,
-                    };
-                }
-                s.spacing.item_spacing = egui::vec2(10.0, 10.0);
-                s.spacing.button_padding = egui::vec2(14.0, 8.0);
-            });
+            t::install(&cc.egui_ctx);
             Ok(Box::new(App::default()))
         }),
     )
@@ -53,7 +49,8 @@ struct Setup {
 }
 
 struct Running {
-    job: Job,
+    /// None only in debug previews.
+    job: Option<Job>,
     join: bool,
     code: Option<String>,
     status: String,
@@ -65,7 +62,7 @@ struct Finished {
     matched: usize,
     ambiguous: usize,
     csv: String,
-    saved: Option<String>,
+    saved: Option<Result<String, String>>,
 }
 
 enum Screen {
@@ -83,20 +80,65 @@ struct App {
 
 impl Default for App {
     fn default() -> Self {
-        App { screen: Screen::Home, relay: std::env::var("OVERLAP_RELAY").unwrap_or_else(|_| DEFAULT_RELAY.into()) }
+        let screen = if cfg!(debug_assertions) { preview() } else { None };
+        App {
+            screen: screen.unwrap_or(Screen::Home),
+            relay: std::env::var("OVERLAP_RELAY").unwrap_or_else(|_| DEFAULT_RELAY.into()),
+        }
     }
+}
+
+/// Debug builds only: OVERLAP_PREVIEW=setup|code|review|done|failed opens that screen with sample
+/// data, so each screen can be checked (EFRAME_SCREENSHOT_TO saves a picture of it).
+fn preview() -> Option<Screen> {
+    let which = std::env::var("OVERLAP_PREVIEW").ok()?;
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/agency_a.csv");
+    let table = load::open(&path).ok()?;
+    let mut setup = Setup::new(which == "join");
+    setup.fields = Field::ALL.iter().map(|f| (*f, None)).collect();
+    for (f, c) in detect(&table.header) {
+        setup.fields.insert(f, Some(c));
+    }
+    setup.share.insert(table.column("case_manager")?);
+    setup.file = Some(("agency_a.csv".into(), table));
+    setup.code = "4127-acorn-wiry".into();
+    let plan = Plan {
+        keys: overlap_core::fields::KEYS[..3].iter().map(|k| k.to_vec()).collect(),
+        my_share: vec!["case_manager".into()],
+        their_share: vec!["enrolled".into()],
+        my_bucket: 1024,
+        their_bucket: 1024,
+    };
+    let running = |review: Option<Plan>| Running {
+        job: None,
+        join: false,
+        code: Some("4127-acorn-wiry".into()),
+        status: "Waiting for your partner to type the code".into(),
+        review,
+        decided: false,
+    };
+    Some(match which.as_str() {
+        "setup" | "join" => Screen::Setup(Box::new(setup)),
+        "code" => Screen::Running(Box::new(running(None))),
+        "review" => Screen::Running(Box::new(running(Some(plan)))),
+        "done" => Screen::Finished(Finished { matched: 142, ambiguous: 3, csv: String::new(), saved: None }),
+        "failed" => Screen::Failed(overlap_core::Error::WrongCode.to_string()),
+        _ => Screen::Home,
+    })
 }
 
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let mut next = None;
         if let Screen::Running(r) = &mut self.screen {
-            while let Ok(e) = r.job.events.try_recv() {
+            while let Some(Ok(e)) = r.job.as_ref().map(|j| j.events.try_recv()) {
                 match e {
                     Event::Code(c) => r.code = Some(c),
                     Event::Status(s) => r.status = s,
                     Event::Review(p) => r.review = Some(p),
-                    Event::Done { matched, ambiguous, csv } => next = Some(Screen::Finished(Finished { matched, ambiguous, csv, saved: None })),
+                    Event::Done { matched, ambiguous, csv } => {
+                        next = Some(Screen::Finished(Finished { matched, ambiguous, csv, saved: None }))
+                    }
                     Event::Failed(m) => next = Some(Screen::Failed(m)),
                 }
             }
@@ -104,16 +146,23 @@ impl eframe::App for App {
         if let Some(n) = next.take() {
             self.screen = n;
         }
-        egui::CentralPanel::default().show(ui, |ui| {
+        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(t::BG).inner_margin(Margin::symmetric(24, 32))).show(ui, |ui| {
             egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
-                ui.set_max_width(680.0);
-                next = match &mut self.screen {
-                    Screen::Home => home(ui, &mut self.relay),
-                    Screen::Setup(s) => setup(ui, s, &self.relay),
-                    Screen::Running(r) => running(ui, r),
-                    Screen::Finished(f) => finished(ui, f),
-                    Screen::Failed(m) => failed(ui, m),
-                };
+                let w = ui.available_width().min(t::READ_WIDTH);
+                let pad = ((ui.available_width() - w) / 2.0).max(0.0);
+                ui.horizontal(|ui| {
+                    ui.add_space(pad);
+                    ui.vertical(|ui| {
+                        ui.set_width(w);
+                        next = match &mut self.screen {
+                            Screen::Home => home(ui, &mut self.relay),
+                            Screen::Setup(s) => setup(ui, s, &self.relay),
+                            Screen::Running(r) => running(ui, r),
+                            Screen::Finished(f) => finished(ui, f),
+                            Screen::Failed(m) => failed(ui, m),
+                        };
+                    });
+                });
             });
         });
         if let Some(n) = next {
@@ -122,32 +171,25 @@ impl eframe::App for App {
     }
 }
 
-fn big_button(ui: &mut egui::Ui, title: &str, sub: &str) -> bool {
-    let text = format!("{title}\n{sub}");
-    ui.add_sized([320.0, 84.0], egui::Button::new(RichText::new(text).size(17.0))).clicked()
-}
-
 fn home(ui: &mut egui::Ui, relay: &mut String) -> Option<Screen> {
-    ui.add_space(12.0);
-    ui.heading("Overlap");
-    ui.label(
-        "Find the people you and another organization both serve, and share details about only \
-         those people. Nothing about anyone else leaves your computer.",
-    );
+    t::title(ui, "Overlap");
+    ui.label(text(
+        "Find the people you and another organization both serve, and share details about only those \
+         people. Nothing about anyone else leaves your computer.",
+        t::TEXT_2,
+    ));
     ui.add_space(16.0);
     let mut next = None;
-    ui.horizontal_wrapped(|ui| {
-        if big_button(ui, "Start an exchange", "Get a code to give your partner") {
-            next = Some(Screen::Setup(Box::new(Setup::new(false))));
-        }
-        if big_button(ui, "Join an exchange", "Type the code your partner gave you") {
-            next = Some(Screen::Setup(Box::new(Setup::new(true))));
-        }
-    });
-    ui.add_space(24.0);
-    egui::CollapsingHeader::new(RichText::new("Connection settings").small()).show(ui, |ui| {
-        ui.label(RichText::new("Relay address. Both of you must use the same one. It only passes along scrambled messages.").small());
-        ui.text_edit_singleline(relay);
+    if t::row(ui, "Start an exchange", "get a code for your partner  →").clicked() {
+        next = Some(Screen::Setup(Box::new(Setup::new(false))));
+    }
+    if t::row(ui, "Join an exchange", "type the code they gave you  →").clicked() {
+        next = Some(Screen::Setup(Box::new(Setup::new(true))));
+    }
+    ui.add_space(28.0);
+    egui::CollapsingHeader::new(label("Connection").color(t::TEXT_3)).show(ui, |ui| {
+        ui.label(text("Relay address. You and your partner must use the same one.", t::TEXT_3).size(12.0));
+        ui.add(egui::TextEdit::singleline(relay).desired_width(360.0).margin(Margin::symmetric(12, 12)));
     });
     next
 }
@@ -165,66 +207,71 @@ impl Setup {
     }
 }
 
-fn step(ui: &mut egui::Ui, n: usize, text: &str) {
-    ui.add_space(8.0);
-    ui.label(RichText::new(format!("{n}. {text}")).strong());
-}
-
 fn example(table: &Table, col: usize) -> String {
     let v = table.rows.iter().map(|r| r[col].trim()).find(|v| !v.is_empty()).unwrap_or("");
-    let short: String = v.chars().take(24).collect();
-    if short.is_empty() { String::new() } else { format!("e.g. {short}") }
+    v.chars().take(22).collect()
 }
 
 fn setup(ui: &mut egui::Ui, s: &mut Setup, relay: &str) -> Option<Screen> {
-    ui.add_space(12.0);
-    ui.heading(if s.join { "Join an exchange" } else { "Start an exchange" });
+    t::title(ui, if s.join { "Join" } else { "Start" });
     let mut n = 0;
-    let mut step_n = || {
+    let mut sec = |ui: &mut egui::Ui, title: &str| {
         n += 1;
-        n
+        t::section(ui, &format!("{n}  {title}"));
     };
     if s.join {
-        step(ui, step_n(), "Type the code your partner read to you");
-        ui.add(egui::TextEdit::singleline(&mut s.code).hint_text("for example 4127-acorn-wiry").desired_width(320.0));
+        sec(ui, "Code from your partner");
+        ui.add(
+            egui::TextEdit::singleline(&mut s.code)
+                .hint_text("4127-acorn-wiry")
+                .font(egui::FontId::new(18.0, egui::FontFamily::Monospace))
+                .desired_width(320.0)
+                .margin(Margin::symmetric(12, 10)),
+        );
     }
-    step(ui, step_n(), "Choose your spreadsheet");
+    sec(ui, "Your spreadsheet");
     ui.horizontal(|ui| {
-        if ui.button("Choose file…").clicked() {
+        if t::secondary(ui, "Choose file").clicked() {
             let picked = rfd::FileDialog::new()
                 .add_filter("Spreadsheets", &["csv", "xlsx", "xls", "xlsm", "xlsb", "ods", "tsv", "txt"])
                 .pick_file();
             if let Some(path) = picked {
                 match load::open(&path) {
-                    Ok(t) => {
+                    Ok(table) => {
                         s.fields = Field::ALL.iter().map(|f| (*f, None)).collect();
-                        for (f, c) in detect(&t.header) {
+                        for (f, c) in detect(&table.header) {
                             s.fields.insert(f, Some(c));
                         }
                         s.share.clear();
                         s.error = None;
                         let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-                        s.file = Some((name, t));
+                        s.file = Some((name, table));
                     }
                     Err(e) => s.error = Some(e),
                 }
             }
         }
-        if let Some((name, t)) = &s.file {
-            ui.label(format!("{name}: {} people, {} columns", t.rows.len(), t.header.len()));
+        if let Some((name, table)) = &s.file {
+            ui.label(text(name, t::TEXT));
+            ui.label(text(&format!("{} people · {} columns", table.rows.len(), table.header.len()), t::TEXT_3).size(12.0));
         }
     });
 
     let mut next = None;
+    let mut new_error = None;
     if let Some((_, table)) = &s.file {
-        step(ui, step_n(), "Check which columns identify people");
-        egui::Grid::new("fields").num_columns(3).spacing([16.0, 8.0]).show(ui, |ui| {
+        sec(ui, "Columns that identify people");
+        egui::Grid::new("fields").num_columns(3).spacing([20.0, 6.0]).min_col_width(150.0).show(ui, |ui| {
+            ui.label(label("Field").color(t::TEXT_3));
+            ui.label(label("Your column").color(t::TEXT_3));
+            ui.label(label("Example").color(t::TEXT_3));
+            ui.end_row();
             for f in Field::ALL {
-                ui.label(f.label());
                 let current = s.fields.get(&f).copied().flatten();
-                let shown = current.map_or("Not in my file".to_string(), |c| table.header[c].clone());
+                ui.label(text(f.label(), if current.is_some() { t::TEXT } else { t::TEXT_3 }));
+                let shown = current.map_or("—".to_string(), |c| table.header[c].clone());
                 let mut chosen = current;
-                egui::ComboBox::from_id_salt(f.label()).selected_text(shown).width(220.0).show_ui(ui, |ui| {
+                egui::ComboBox::from_id_salt(f.label()).selected_text(shown).width(240.0).show_ui(ui, |ui| {
                     ui.selectable_value(&mut chosen, None, "Not in my file");
                     for (i, h) in table.header.iter().enumerate() {
                         ui.selectable_value(&mut chosen, Some(i), h);
@@ -241,29 +288,29 @@ fn setup(ui: &mut egui::Ui, s: &mut Setup, relay: &str) -> Option<Screen> {
                         }
                     }
                 }
-                ui.label(RichText::new(chosen.map(|c| example(table, c)).unwrap_or_default()).small().weak());
+                ui.label(text(&chosen.map(|c| example(table, c)).unwrap_or_default(), t::TEXT_3).size(12.0));
                 ui.end_row();
             }
         });
         let have: BTreeSet<Field> = s.fields.iter().filter(|(_, c)| c.is_some()).map(|(f, _)| *f).collect();
         let keys = keys_for(&have);
+        ui.add_space(4.0);
         if keys.is_empty() {
-            ui.colored_label(
-                Color32::from_rgb(200, 60, 60),
-                "Not enough to match on. You need at least an SSN, an email or a phone number, or a \
-                 last name, first name and date of birth.",
-            );
+            t::status(ui, t::WARN, "Not enough to match on", "Add an SSN, email or phone, or last name, first name and date of birth.");
         } else {
-            ui.label(RichText::new(format!("You can match on: {}.", keys.iter().map(|k| key_label(k)).collect::<Vec<_>>().join("; "))).small());
+            ui.label(text(
+                &format!("Matches on {}.", keys.iter().map(|k| key_label(k)).collect::<Vec<_>>().join(" · ")),
+                t::TEXT_3,
+            ).size(12.0));
         }
 
-        step(ui, step_n(), "Share anything else for the people you both have? (optional)");
-        ui.label(RichText::new("Nothing is ever shared about anyone who isn't on both lists. Your partner will see what you choose before agreeing.").small());
+        sec(ui, "Share for people you both have (optional)");
+        ui.label(text("Nothing is ever shared about anyone who isn't on both lists. Your partner sees this before agreeing.", t::TEXT_3).size(12.0));
         let used: BTreeSet<usize> = s.fields.values().flatten().copied().collect();
         ui.horizontal_wrapped(|ui| {
             for (i, h) in table.header.iter().enumerate().filter(|(i, _)| !used.contains(i)) {
                 let mut on = s.share.contains(&i);
-                if ui.checkbox(&mut on, h).changed() {
+                if ui.checkbox(&mut on, text(h, t::TEXT)).changed() {
                     if on {
                         s.share.insert(i);
                     } else {
@@ -273,155 +320,174 @@ fn setup(ui: &mut egui::Ui, s: &mut Setup, relay: &str) -> Option<Screen> {
             }
         });
 
-        ui.add_space(12.0);
+        ui.add_space(20.0);
         let ready = !keys.is_empty() && (!s.join || !s.code.trim().is_empty());
-        let label = if s.join { "Connect" } else { "Get a code" };
-        if ui.add_enabled(ready, egui::Button::new(RichText::new(label).size(18.0).strong())).clicked() {
-            let mapping = s.mapping();
-            match mapping.check(table) {
-                Ok(()) => {
-                    let ctx = ui.ctx().clone();
-                    let side = if s.join { Side::Join(s.code.clone()) } else { Side::Start };
-                    let job = flow::spawn(relay.to_string(), side, table.clone(), mapping, move || ctx.request_repaint());
-                    next = Some(Screen::Running(Box::new(Running {
-                        job,
-                        join: s.join,
-                        code: None,
-                        status: "Starting".into(),
-                        review: None,
-                        decided: false,
-                    })));
-                }
-                Err(e) => s.error = Some(e.to_string()),
+        ui.horizontal(|ui| {
+            if t::ghost(ui, "Back").clicked() {
+                next = Some(Screen::Home);
             }
+            if t::primary(ui, if s.join { "Connect" } else { "Get code" }, ready).clicked() {
+                let mapping = s.mapping();
+                match mapping.check(table) {
+                    Ok(()) => {
+                        let ctx = ui.ctx().clone();
+                        let side = if s.join { Side::Join(s.code.clone()) } else { Side::Start };
+                        let job = flow::spawn(relay.to_string(), side, table.clone(), mapping, move || ctx.request_repaint());
+                        next = Some(Screen::Running(Box::new(Running {
+                            job: Some(job),
+                            join: s.join,
+                            code: None,
+                            status: "Starting".into(),
+                            review: None,
+                            decided: false,
+                        })));
+                    }
+                    Err(e) => new_error = Some(e.to_string()),
+                }
+            }
+        });
+    } else {
+        ui.add_space(20.0);
+        if t::ghost(ui, "Back").clicked() {
+            next = Some(Screen::Home);
         }
     }
-    if let Some(e) = &s.error {
-        ui.colored_label(Color32::from_rgb(200, 60, 60), e);
+    if new_error.is_some() {
+        s.error = new_error;
     }
-    ui.add_space(8.0);
-    if ui.link("← Back").clicked() {
-        next = Some(Screen::Home);
+    if let Some(e) = &s.error {
+        ui.add_space(8.0);
+        t::error_banner(ui, "Can't use this", e);
     }
     next
 }
 
 fn list(items: &[String]) -> String {
-    items.iter().map(|s| format!("\"{s}\"")).collect::<Vec<_>>().join(", ")
+    items.iter().map(|s| format!("\u{201c}{s}\u{201d}")).collect::<Vec<_>>().join(", ")
 }
 
 fn running(ui: &mut egui::Ui, r: &mut Running) -> Option<Screen> {
-    ui.add_space(12.0);
     let mut next = None;
     if let Some(plan) = &r.review {
-        ui.heading("Ready to find matches");
-        ui.label("Here's exactly what will happen:");
-        egui::Frame::group(ui.style()).inner_margin(14.0).show(ui, |ui| {
-            ui.label("• You'll both learn which people are on both lists, and nothing about anyone else.");
-            ui.label(format!(
-                "• People are matched on {}.",
+        t::title(ui, "Ready");
+        t::section(ui, "What happens");
+        t::plate(ui, |ui| {
+            let line = |ui: &mut egui::Ui, s: &str| {
+                ui.label(text(&format!("▪  {s}"), t::TEXT));
+            };
+            line(ui, "You both learn which people are on both lists, and nothing about anyone else.");
+            line(ui, &format!(
+                "People are matched on {}.",
                 plan.keys.iter().map(|k| key_label(k)).collect::<Vec<_>>().join(", or else ")
             ));
-            if plan.their_share.is_empty() {
-                ui.label("• You won't receive any other details.");
+            line(ui, &if plan.their_share.is_empty() {
+                "You receive no other details.".to_string()
             } else {
-                ui.label(format!("• You'll receive {} for those people.", list(&plan.their_share)));
-            }
-            if plan.my_share.is_empty() {
-                ui.label("• Your partner won't receive any other details from your file.");
+                format!("You receive {} for those people.", list(&plan.their_share))
+            });
+            line(ui, &if plan.my_share.is_empty() {
+                "Your partner receives no other details from your file.".to_string()
             } else {
-                ui.label(format!("• Your partner will receive {} for those people.", list(&plan.my_share)));
-            }
-            ui.label(RichText::new(format!("Your partner's list has at most {} people.", plan.their_bucket)).small().weak());
+                format!("Your partner receives {} for those people.", list(&plan.my_share))
+            });
+            ui.add_space(4.0);
+            ui.label(text(&format!("Your partner's list has at most {} people.", plan.their_bucket), t::TEXT_3).size(12.0));
         });
-        ui.add_space(8.0);
+        ui.add_space(16.0);
         if !r.decided {
             ui.horizontal(|ui| {
-                if ui.button(RichText::new("Agree and find matches").size(18.0).strong()).clicked() {
+                if t::ghost(ui, "Cancel").clicked() {
                     r.decided = true;
-                    r.job.decide(true);
+                    if let Some(j) = &r.job { j.decide(false) }
                 }
-                if ui.button("Cancel").clicked() {
+                if t::primary(ui, "Agree", true).clicked() {
                     r.decided = true;
-                    r.job.decide(false);
+                    if let Some(j) = &r.job { j.decide(true) }
                 }
             });
             return None;
         }
     } else if !r.join {
-        ui.heading("Your code");
+        t::title(ui, "Your code");
         match &r.code {
             Some(code) => {
-                ui.label("Read this code to your partner, for example over the phone:");
-                egui::Frame::group(ui.style()).inner_margin(16.0).show(ui, |ui| {
+                ui.label(text("Read this to your partner, for example over the phone.", t::TEXT_2));
+                ui.add_space(4.0);
+                t::plate(ui, |ui| {
                     ui.horizontal(|ui| {
-                        ui.label(RichText::new(code).monospace().size(34.0).strong());
-                        if ui.button("Copy").clicked() {
+                        ui.label(RichText::new(code).family(egui::FontFamily::Name("xbold".into())).size(40.0).extra_letter_spacing(2.0).color(t::TEXT));
+                        ui.add_space(12.0);
+                        if t::secondary(ui, "Copy").clicked() {
                             ui.ctx().copy_text(code.clone());
                         }
                     });
                 });
-                ui.label(RichText::new("They open Overlap, choose Join an exchange, and type it in. It works once.").small());
+                ui.label(text("They open Overlap, choose Join an exchange, and type it in. It works once.", t::TEXT_3).size(12.0));
             }
             None => {
-                ui.label("Getting a code…");
+                ui.label(text("Getting a code…", t::TEXT_2));
             }
         }
+        ui.add_space(12.0);
     } else {
-        ui.heading("Connecting");
+        t::title(ui, "Connecting");
     }
-    ui.add_space(8.0);
-    ui.horizontal(|ui| {
-        ui.spinner();
-        ui.label(&r.status);
-    });
-    ui.add_space(8.0);
-    if ui.button("Cancel").clicked() {
-        r.job.cancel();
+    t::status(ui, t::OK, "Working", &r.status);
+    ui.add_space(16.0);
+    if t::ghost(ui, "Cancel").clicked() {
+        if let Some(j) = &r.job { j.cancel() }
         next = Some(Screen::Failed("Cancelled. Nothing was shared.".into()));
     }
     next
 }
 
 fn finished(ui: &mut egui::Ui, f: &mut Finished) -> Option<Screen> {
-    ui.add_space(12.0);
-    ui.heading("Done");
-    let people = if f.matched == 1 { "1 person is".to_string() } else { format!("{} people are", f.matched) };
-    ui.label(RichText::new(format!("{people} on both lists.")).size(22.0).strong());
+    t::title(ui, "Done");
+    let people = if f.matched == 1 { "person is" } else { "people are" };
+    ui.horizontal(|ui| {
+        ui.label(RichText::new(f.matched.to_string()).family(egui::FontFamily::Name("xbold".into())).size(56.0).color(t::TEXT));
+        ui.label(text(&format!("{people} on both lists."), t::TEXT_2).size(18.0));
+    });
     if f.ambiguous > 0 {
-        ui.label(format!(
-            "{} more possible matches were left out because their details matched more than one person.",
-            f.ambiguous
-        ));
+        ui.label(text(
+            &format!("{} more possible matches were left out because their details matched more than one person.", f.ambiguous),
+            t::TEXT_3,
+        ).size(12.0));
     }
-    if f.matched > 0 && ui.button(RichText::new("Save results…").size(18.0).strong()).clicked() {
-        if let Some(path) = rfd::FileDialog::new().add_filter("CSV", &["csv"]).set_file_name("overlap-results.csv").save_file() {
-            // A byte-order mark lets Excel open the file as UTF-8.
-            let bytes = [&b"\xEF\xBB\xBF"[..], f.csv.as_bytes()].concat();
-            f.saved = Some(match std::fs::write(&path, bytes) {
-                Ok(()) => format!("Saved to {}", path.display()),
-                Err(e) => format!("Couldn't save: {e}"),
-            });
+    ui.add_space(16.0);
+    let mut next = None;
+    ui.horizontal(|ui| {
+        if t::ghost(ui, "Start over").clicked() {
+            next = Some(Screen::Home);
         }
+        if f.matched > 0 && t::primary(ui, "Save results", true).clicked() {
+            if let Some(path) = rfd::FileDialog::new().add_filter("CSV", &["csv"]).set_file_name("overlap-results.csv").save_file() {
+                // A byte-order mark lets Excel open the file as UTF-8.
+                let bytes = [&b"\xEF\xBB\xBF"[..], f.csv.as_bytes()].concat();
+                f.saved = Some(match std::fs::write(&path, bytes) {
+                    Ok(()) => Ok(path.display().to_string()),
+                    Err(e) => Err(format!("Couldn't save: {e}")),
+                });
+            }
+        }
+    });
+    match &f.saved {
+        Some(Ok(p)) => t::status(ui, t::OK, "Saved", p),
+        Some(Err(e)) => t::error_banner(ui, "Not saved", e),
+        None => {}
     }
-    if let Some(s) = &f.saved {
-        ui.label(s);
-    }
-    ui.label(
-        RichText::new(
-            "The results list your own rows that matched, how they matched, and anything your partner \
-             shared. Keep the file as private as your original spreadsheet.",
-        )
-        .small(),
-    );
     ui.add_space(12.0);
-    ui.button("Start over").clicked().then_some(Screen::Home)
+    ui.label(text(
+        "The results list your own rows that matched, how they matched, and anything your partner shared. \
+         Keep the file as private as your original spreadsheet.",
+        t::TEXT_3,
+    ).size(12.0));
+    next
 }
 
 fn failed(ui: &mut egui::Ui, msg: &str) -> Option<Screen> {
-    ui.add_space(12.0);
-    ui.heading("Stopped");
-    ui.label(msg);
-    ui.add_space(12.0);
-    ui.button("Start over").clicked().then_some(Screen::Home)
+    t::title(ui, "Stopped");
+    t::error_banner(ui, "Exchange stopped", msg);
+    ui.add_space(16.0);
+    t::secondary(ui, "Start over").clicked().then_some(Screen::Home)
 }

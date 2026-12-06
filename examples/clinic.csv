@@ -1,0 +1,320 @@
+Patient ID,First Name,Last Name,DOB,SSN,ZIP,Program,Case Manager
+RC-10103,Laura,Romero,1956-03-30,202-66-4694,02121,Prenatal,R. Okafor
+RC-10264,Emily,Porter,1949-04-15,850-68-3159,02124,Dental,D. Haddad
+RC-10194,Lori,Guzman,1941-10-31,773-67-5045,02131,Diabetes management,J. Chen
+RC-10199,Nicole,Ortiz,1973-12-27,116-47-8772,02139,Diabetes management,M. Ortiz
+RC-10228,Austin,Clark,1969-07-09,644-08-5317,02445,Behavioral health,J. Chen
+RC-10225,Martha,Mitchell,1982-11-23,623-13-4652,02134,Prenatal,D. Haddad
+RC-10029,Jean,Anderson,1951-07-18,100-75-5134,02127,Diabetes management,M. Ortiz
+RC-10078,Edward,Freeman,1956-06-28,205-91-1108,02145,Dental,R. Okafor
+RC-10016,Mark,Mitchell,1984-04-11,246-48-8952,02150,Prenatal,M. Ortiz
+RC-10035,Alexander,Mendez,1992-05-06,125-99-1854,02445,Prenatal,D. Haddad
+RC-10139,Margaret,Gray,1977-06-12,491-98-5303,02126,Dental,D. Haddad
+RC-10250,Gabriel,Medina,2002-07-27,172-06-8389,02128,Prenatal,R. Okafor
+RC-10109,Evelyn,Young,1996-06-25,423-37-9825,02134,Behavioral health,S. Lindqvist
+RC-10296,Sandra,Wells,1974-10-28,248-48-1970,02121,Dental,R. Okafor
+RC-10034,Emma,Robertson,2001-03-16,330-46-1951,02445,Behavioral health,D. Haddad
+RC-10306,Tyler,Guzman,1999-08-17,114-25-6106,02130,Diabetes management,R. Okafor
+RC-10163,Theresa,Garcia,1989-08-23,022-38-3680,02139,Prenatal,A. Park
+RC-10120,Eric,Kim,1991-06-28,236-72-2568,02132,Behavioral health,S. Lindqvist
+RC-10048,Harold,King,1962-09-24,544-15-5842,02148,Prenatal,A. Park
+RC-10206,Cheryl,Perry,1948-05-24,811-39-7316,02126,Primary care,J. Chen
+RC-10085,Emma,Henry,1997-03-15,862-46-0217,02126,Behavioral health,R. Okafor
+RC-10169,Julia,Allen,1999-05-05,466-81-0059,02132,Behavioral health,R. Okafor
+RC-10053,Cynthia,Martinez,1949-04-13,770-12-1291,02124,Diabetes management,R. Okafor
+RC-10174,Natalie,Jordan,1954-02-13,474-52-2783,02145,Primary care,R. Okafor
+RC-10276,Kevin,Russell,1996-04-08,809-47-6770,02139,Diabetes management,J. Chen
+RC-10095,Patricia,Fox,1963-02-12,786-49-0304,02119,Prenatal,J. Chen
+RC-10071,Timothy,Bryant,1973-11-01,550-61-6805,02126,Prenatal,J. Chen
+RC-10260,Kevin,Anderson,1992-03-21,796-32-8078,02143,Prenatal,D. Haddad
+RC-10282,Thomas,Howard,1966-03-19,533-80-2992,02139,Dental,S. Lindqvist
+RC-10046,Sandra,Allen,1985-06-02,073-51-3998,02143,Prenatal,A. Park
+RC-10212,William,Medina,2001-03-26,173-80-3286,02134,Diabetes management,S. Lindqvist
+RC-10259,Matthew,Green,1998-08-04,587-87-4084,02148,Diabetes management,S. Lindqvist
+RC-10236,Teresa,Freeman,1994-07-30,657-99-7170,02445,Primary care,J. Chen
+RC-10049,Jesse,Jenkins,1996-12-27,203-08-4075,02127,Diabetes management,S. Lindqvist
+RC-10183,Carolyn,Cole,1964-01-15,301-14-0186,02124,Primary care,D. Haddad
+RC-10265,Kevin,Gibson,1982-12-10,542-95-2550,02148,Diabetes management,S. Lindqvist
+RC-10170,Sharon,Boyd,2002-04-19,754-32-1276,02445,Primary care,A. Park
+RC-10240,Steven,Guzman,1977-04-11,258-80-6763,02145,Diabetes management,M. Ortiz
+RC-10056,Adam,Gutierrez,1960-06-19,532-89-7562,02132,Dental,A. Park
+RC-10128,Hannah,Herrera,1972-08-17,063-94-4250,02139,Behavioral health,J. Chen
+RC-10001,Jordan,Moore,1964-04-30,671-41-8922,02121,Prenatal,R. Okafor
+RC-10283,Wayne,Ellis,1978-06-25,391-99-3254,02150,Behavioral health,J. Chen
+RC-10249,Anna,Taylor,1965-11-29,533-10-2819,02143,Prenatal,S. Lindqvist
+RC-10187,Sean,Hunter,1968-04-02,653-58-0566,02150,Primary care,S. Lindqvist
+RC-10314,Harold,Tucker,1991-03-23,424-38-0523,02125,Dental,S. Lindqvist
+RC-10154,Jonathan,Black,1984-12-26,112-34-5871,02127,Diabetes management,M. Ortiz
+RC-10129,Ruth,Graham,1960-01-25,558-74-7120,02143,Primary care,A. Park
+RC-10217,Vincent,Fox,1978-10-26,283-52-0782,02131,Diabetes management,A. Park
+RC-10136,Donna,Butler,1946-12-06,445-01-4858,02124,Prenatal,M. Ortiz
+RC-10155,Michelle,Cook,1973-07-13,533-94-8154,02134,Dental,D. Haddad
+RC-10279,Frank,Young,2003-10-08,863-50-0121,02125,Behavioral health,S. Lindqvist
+RC-10287,Roger,Johnson,1965-11-21,869-96-2112,02124,Diabetes management,A. Park
+RC-10238,Brenda,Graham,1940-10-29,765-42-6861,02139,Behavioral health,A. Park
+RC-10268,Wayne,Moore,1963-03-26,117-47-9894,02124,Behavioral health,J. Chen
+RC-10144,Jennifer,Marshall,1992-12-01,801-37-8731,02130,Dental,D. Haddad
+RC-10273,Dorothy,Silva,1996-11-30,560-46-5942,02130,Dental,S. Lindqvist
+RC-10084,Judith,Rivera,1975-01-14,829-78-7306,02474,Dental,M. Ortiz
+RC-10005,Jason,Nelson,1946-10-26,710-35-2223,02124,Prenatal,M. Ortiz
+RC-10208,Julia,Anderson,1945-05-17,566-72-8938,02134,Diabetes management,S. Lindqvist
+RC-10188,Margaret,Jackson,1974-02-24,435-21-5900,02151,Behavioral health,S. Lindqvist
+RC-10309,Jeffrey,Diaz,1992-07-15,832-47-9207,02150,Behavioral health,S. Lindqvist
+RC-10271,Bradley,Tran,1943-10-15,630-56-3064,02121,Diabetes management,A. Park
+RC-10063,Charlotte,Ford,1961-12-09,369-19-9900,02127,Prenatal,A. Park
+RC-10304,Albert,Cruz,1991-12-04,860-85-4458,02151,Primary care,S. Lindqvist
+RC-10040,Larry,Price,1998-11-15,253-30-0012,02150,Behavioral health,R. Okafor
+RC-10257,Russell,Robinson,1997-08-25,013-15-3233,02125,Prenatal,D. Haddad
+RC-10050,Alice,Nguyen,1979-11-08,386-39-6430,02128,Diabetes management,J. Chen
+RC-10145,Douglas,Salazar,1990-12-24,785-89-4002,02125,Behavioral health,S. Lindqvist
+RC-10210,Isabella,Bell,1966-10-20,732-60-4166,02131,Prenatal,R. Okafor
+RC-10092,Katherine,Castillo,1940-01-24,531-65-1484,02134,Diabetes management,S. Lindqvist
+RC-10123,Frances,Lee,2000-06-09,788-32-8340,02132,Primary care,D. Haddad
+RC-10299,Jacob,Taylor,1948-02-10,483-08-5201,02127,Prenatal,A. Park
+RC-10105,Mark,Aguilar,1983-01-10,756-10-6046,02127,Diabetes management,J. Chen
+RC-10010,Anthony,Kim,1982-05-03,411-57-6217,02148,Dental,J. Chen
+RC-10262,Randy,James,1953-12-17,380-33-7257,02474,Primary care,D. Haddad
+RC-10023,Alexis,Castro,1987-12-26,368-62-7200,02132,Primary care,D. Haddad
+RC-10298,Noah,Fisher,1965-02-16,886-84-5284,02124,Behavioral health,J. Chen
+RC-10285,Frank,Silva,1960-03-04,822-91-5458,02125,Behavioral health,M. Ortiz
+RC-10004,Beverly,Gibson,2003-10-23,704-40-6523,02150,Dental,D. Haddad
+RC-10093,Joseph,Mason,1964-08-20,826-30-2099,02119,Diabetes management,D. Haddad
+RC-10157,Raymond,Warren,1969-10-16,238-17-9037,02132,Primary care,R. Okafor
+RC-10159,Paul,Cole,1999-09-18,867-52-8420,02126,Prenatal,A. Park
+RC-10175,Dylan,King,1982-10-26,059-02-8035,02124,Behavioral health,R. Okafor
+RC-10255,Abigail,Marshall,1974-11-26,663-45-7062,02148,Prenatal,M. Ortiz
+RC-10009,George,Wallace,1946-02-15,561-12-1936,02125,Prenatal,S. Lindqvist
+RC-10091,William,Powell,1955-06-03,811-73-4735,02139,Prenatal,S. Lindqvist
+RC-10221,Dennis,Perry,1942-04-02,512-08-6954,02134,Behavioral health,D. Haddad
+RC-10033,Gabriel,Flores,1993-10-27,657-75-8449,02215,Diabetes management,D. Haddad
+RC-10019,Ashley,Thomas,1991-01-26,218-49-8749,02134,Primary care,D. Haddad
+RC-10316,Diane,Perry,1971-03-17,037-87-3031,02125,Diabetes management,R. Okafor
+RC-10243,Cheryl,Cruz,1963-10-02,628-26-0492,02127,Diabetes management,A. Park
+RC-10286,Shirley,Campbell,1992-03-02,043-86-8710,02121,Dental,R. Okafor
+RC-10219,Sara,Washington,1952-02-28,544-51-0070,02145,Primary care,R. Okafor
+RC-10064,Frank,Patel,1945-12-07,598-39-2235,02128,Behavioral health,A. Park
+RC-10186,Samuel,Gutierrez,1959-02-11,176-20-2843,02125,Primary care,A. Park
+RC-10166,Joshua,Watson,1961-06-15,827-31-5939,02130,Behavioral health,M. Ortiz
+RC-10017,Robert,Diaz,1981-02-12,393-78-6979,02130,Dental,J. Chen
+RC-10042,Carol,Herrera,1993-07-18,872-90-9135,02128,Dental,R. Okafor
+RC-10272,Abigail,Gomez,1993-10-10,475-82-2251,02125,Diabetes management,D. Haddad
+RC-10118,Anna,Evans,1962-05-08,604-87-2062,02131,Primary care,A. Park
+RC-10300,Willie,Chen,1988-04-18,478-81-2322,02145,Diabetes management,M. Ortiz
+RC-10052,Jean,Palmer,1992-12-21,691-91-7568,02215,Dental,S. Lindqvist
+RC-10051,Alexander,Moreno,1964-07-01,037-08-5759,02127,Prenatal,D. Haddad
+RC-10138,Jonathan,Campbell,1998-01-20,215-96-8542,02474,Dental,R. Okafor
+RC-10178,Jonathan,Stevens,1990-10-20,128-93-5004,02134,Diabetes management,A. Park
+RC-10168,Ashley,Stewart,1977-05-01,116-13-1868,02121,Dental,A. Park
+RC-10289,Russell,Roberts,1998-12-28,862-49-1164,02145,Behavioral health,D. Haddad
+RC-10117,Doris,Harris,1992-08-09,065-14-6167,02130,Primary care,D. Haddad
+RC-10167,Joseph,Rivera,1978-03-08,284-65-7135,02132,Prenatal,R. Okafor
+RC-10233,Ryan,Reynolds,1960-04-13,686-03-9713,02132,Prenatal,A. Park
+RC-20002,Jordan,Ellison,1988-04-17,,02139,Diabetes management,A. Park
+RC-10205,Randy,Ramos,1982-08-17,718-74-8813,02474,Dental,J. Chen
+RC-10215,Frances,Torres,1968-11-12,496-67-2271,02145,Behavioral health,D. Haddad
+RC-10313,Megan,Graham,1957-07-03,676-66-4948,02134,Diabetes management,A. Park
+RC-10241,Matthew,Thomas,1960-08-09,765-70-1006,02139,Prenatal,S. Lindqvist
+RC-10172,Maria,Graham,1990-08-27,083-99-4121,02127,Prenatal,J. Chen
+RC-10072,Eric,Foster,1983-09-26,423-25-2670,02150,Primary care,D. Haddad
+RC-10251,Daniel,Clark,2001-12-08,787-54-3017,02131,Behavioral health,A. Park
+RC-10308,Sophia,Meyer,1948-06-18,862-94-2950,02126,Diabetes management,D. Haddad
+RC-10143,Judith,Cox,2001-01-19,224-72-8811,02151,Behavioral health,A. Park
+RC-10142,James,Alexander,1950-06-23,102-28-5860,02119,Dental,M. Ortiz
+RC-10045,Jesse,Bell,1987-05-07,520-62-8484,02150,Behavioral health,A. Park
+RC-10028,Kevin,Morgan,1954-04-05,612-79-3263,02119,Behavioral health,M. Ortiz
+RC-10190,Nathan,Perry,1999-11-16,885-55-6183,02121,Dental,M. Ortiz
+RC-10131,David,Howard,1989-06-15,555-13-2158,02474,Prenatal,J. Chen
+RC-10140,Joe,Porter,1952-11-04,452-40-8354,02126,Behavioral health,J. Chen
+RC-10281,Lori,Reed,1958-09-22,845-13-3894,02130,Prenatal,D. Haddad
+RC-10294,Jerry,James,1959-03-22,430-45-6666,02148,Diabetes management,J. Chen
+RC-10164,Deborah,Holmes,2003-12-16,122-76-2330,02445,Behavioral health,R. Okafor
+RC-10043,Vincent,McDonald,1945-01-22,818-06-8430,02445,Dental,R. Okafor
+RC-10104,Nathan,Mills,1958-02-06,653-81-2804,02124,Dental,J. Chen
+RC-10081,Dennis,Gutierrez,2001-03-14,477-44-1589,02132,Behavioral health,M. Ortiz
+RC-10080,Randy,King,1966-07-31,450-94-0337,02121,Dental,M. Ortiz
+RC-10134,Henry,Scott,1976-10-04,899-87-1368,02124,Dental,R. Okafor
+RC-10027,Raymond,Martin,1994-10-28,119-38-4008,02474,Prenatal,S. Lindqvist
+RC-10263,Ronald,Tran,2002-09-14,541-85-0270,02132,Diabetes management,S. Lindqvist
+RC-10008,Megan,Tran,1988-10-12,202-38-8588,02215,Primary care,J. Chen
+RC-10253,Jennifer,Collins,2002-04-21,125-36-5973,02121,Primary care,M. Ortiz
+RC-10141,Jerry,Porter,1989-06-30,604-82-3662,02119,Diabetes management,R. Okafor
+RC-10075,Albert,Wells,1959-10-26,291-57-4907,02139,Prenatal,M. Ortiz
+RC-10270,Randy,Reynolds,1996-03-20,763-23-4628,02134,Prenatal,M. Ortiz
+RC-10176,Lisa,Perez,1963-01-26,308-99-5812,02130,Prenatal,A. Park
+RC-10073,Natalie,Kelly,1967-07-14,405-24-5127,02124,Dental,S. Lindqvist
+RC-10207,Sophia,Smith,1944-05-29,146-86-8986,02143,Primary care,S. Lindqvist
+RC-10266,Karen,Alexander,1975-06-28,249-19-8218,02131,Diabetes management,R. Okafor
+RC-10197,Jessica,James,1942-09-08,085-84-7014,02126,Primary care,R. Okafor
+RC-10147,Roger,Vargas,1961-02-08,816-60-7350,02128,Dental,D. Haddad
+RC-10224,Carolyn,Murray,1964-12-27,009-01-3765,02125,Dental,M. Ortiz
+RC-10171,Jean,Castillo,1970-03-25,834-03-1821,02126,Prenatal,A. Park
+RC-10237,Austin,Marshall,1988-01-06,063-34-1092,02151,Diabetes management,A. Park
+RC-10244,Amber,Stone,1963-09-15,131-75-8811,02126,Primary care,J. Chen
+RC-10137,Peter,Chavez,1981-03-01,465-89-5606,02151,Primary care,J. Chen
+RC-10177,Albert,Robinson,1954-05-28,290-33-2154,02126,Behavioral health,D. Haddad
+RC-10312,Laura,Mitchell,1977-10-15,653-22-4085,02126,Dental,S. Lindqvist
+RC-10111,Jeremy,Kelly,1956-08-30,457-28-9685,02445,Primary care,J. Chen
+RC-10074,Julie,Adams,1948-04-02,627-54-8144,02145,Behavioral health,M. Ortiz
+RC-10216,Tiffany,Wilson,1985-05-06,062-08-6481,02145,Behavioral health,A. Park
+RC-10013,Margaret,Anderson,1952-09-16,683-07-1734,02132,Behavioral health,S. Lindqvist
+RC-10096,Amber,Palmer,1997-02-09,146-04-0957,02130,Diabetes management,S. Lindqvist
+RC-10101,David,Fernandez,1993-04-22,494-13-1688,02445,Diabetes management,S. Lindqvist
+RC-10158,Anna,Perry,2002-11-18,388-02-6257,02131,Primary care,M. Ortiz
+RC-10291,Andrew,Morgan,1948-04-10,588-56-6925,02139,Primary care,J. Chen
+RC-10209,Jason,Webb,1998-05-14,863-87-0387,02474,Prenatal,R. Okafor
+RC-10218,Lori,Thompson,1956-03-03,135-26-0095,02150,Diabetes management,S. Lindqvist
+RC-10077,Kevin,Morales,1960-12-13,562-45-0608,02150,Dental,D. Haddad
+RC-10041,Katherine,Hughes,1999-03-06,578-27-0870,02130,Behavioral health,S. Lindqvist
+RC-10011,John,Davis,1953-08-03,584-04-0881,02143,Primary care,A. Park
+RC-10127,Carol,Stevens,1959-11-20,139-43-3729,02150,Diabetes management,A. Park
+RC-10062,Marilyn,Burns,1943-04-19,653-90-2956,02474,Dental,M. Ortiz
+RC-10160,Helen,Perez,1949-11-03,515-17-4796,02148,Dental,D. Haddad
+RC-10082,Melissa,Kennedy,1976-11-13,397-51-0929,02150,Behavioral health,M. Ortiz
+RC-10181,Catherine,Salazar,1956-12-21,711-47-9164,02128,Primary care,S. Lindqvist
+RC-10065,Alan,Woods,1997-09-27,101-84-8141,02126,Dental,J. Chen
+RC-10275,Jacob,Rodriguez,1951-12-09,070-33-4739,02132,Behavioral health,D. Haddad
+RC-10060,Kenneth,Harris,1990-01-09,340-43-4051,02119,Primary care,J. Chen
+RC-10087,William,Kim,1974-04-07,885-18-7679,02139,Diabetes management,D. Haddad
+RC-10307,Ruth,Dixon,2003-09-26,248-77-4596,02143,Diabetes management,R. Okafor
+RC-10002,Helen,Morales,1942-02-06,466-82-5049,02139,Prenatal,S. Lindqvist
+RC-10152,Patrick,Nelson,1945-12-16,016-28-2730,02121,Diabetes management,A. Park
+RC-10179,Isabella,Lee,1971-03-13,802-24-2052,02145,Dental,M. Ortiz
+RC-10288,Christopher,Black,1996-05-13,880-57-7360,02148,Diabetes management,J. Chen
+RC-10317,Michael,Sullivan,1990-01-13,667-66-4087,02150,Dental,R. Okafor
+RC-10193,Heather,Baker,1990-12-23,596-60-2322,02127,Diabetes management,M. Ortiz
+RC-10202,Jeremy,Davis,1943-08-13,519-57-5638,02130,Prenatal,S. Lindqvist
+RC-10153,Aaron,Peterson,1950-03-27,623-48-1590,02148,Behavioral health,M. Ortiz
+RC-10031,Amy,Hamilton,1942-08-14,013-22-8170,02132,Primary care,S. Lindqvist
+RC-10146,Nicole,Freeman,1971-03-27,009-97-5427,02145,Primary care,A. Park
+RC-10012,Rebecca,Walker,1982-07-01,334-60-1635,02121,Behavioral health,A. Park
+RC-10284,Evelyn,Martin,1975-09-03,873-83-2219,02127,Dental,D. Haddad
+RC-10099,Gary,Ford,1951-11-11,852-41-1685,02121,Diabetes management,S. Lindqvist
+RC-10110,Ralph,Crawford,1960-01-05,138-12-6158,02132,Diabetes management,D. Haddad
+RC-10030,Stephanie,West,1981-05-06,585-16-4773,02128,Behavioral health,D. Haddad
+RC-10133,Jason,Chavez,2001-09-19,268-97-4401,02151,Dental,A. Park
+RC-10278,Maria,Ellis,1954-08-01,507-60-5900,02125,Behavioral health,A. Park
+RC-10156,Gloria,Garcia,1959-05-24,189-26-7760,02126,Dental,S. Lindqvist
+RC-10246,Mary,Miller,1967-08-13,361-92-7460,02145,Diabetes management,J. Chen
+RC-10302,Alan,Burns,1983-08-24,718-13-4797,02119,Primary care,J. Chen
+RC-10293,Samuel,Scott,1959-08-19,235-46-9446,02119,Primary care,D. Haddad
+RC-10277,Evelyn,Mitchell,1974-09-30,114-82-5992,02119,Dental,S. Lindqvist
+RC-10007,Brittany,Shaw,1960-08-13,190-76-4382,02128,Behavioral health,D. Haddad
+RC-10203,Ethan,Harrison,1963-07-25,307-12-3813,02131,Prenatal,R. Okafor
+RC-10184,Eric,Ramos,1967-03-24,041-94-6571,02128,Behavioral health,D. Haddad
+RC-10280,Tyler,Peterson,1989-03-02,689-73-9882,02151,Prenatal,A. Park
+RC-10222,Betty,Fox,1963-12-05,412-09-6452,02150,Prenatal,D. Haddad
+RC-10036,Samantha,Collins,1985-10-09,786-28-1272,02119,Diabetes management,R. Okafor
+RC-10088,Richard,Jenkins,1963-05-08,447-25-0770,02124,Diabetes management,S. Lindqvist
+RC-10100,Raymond,Wells,1953-08-19,758-24-2936,02145,Diabetes management,D. Haddad
+RC-10047,Diana,Dixon,1954-04-04,311-38-3556,02132,Diabetes management,A. Park
+RC-10254,Jeffrey,Myers,1965-06-27,495-42-2854,02143,Primary care,A. Park
+RC-10247,Jeffrey,Young,2001-09-30,685-17-0183,02215,Prenatal,M. Ortiz
+RC-10079,Douglas,Martin,1981-08-02,443-84-0983,02139,Prenatal,M. Ortiz
+RC-10245,Jacqueline,Harrison,1991-10-16,344-27-8708,02132,Prenatal,R. Okafor
+RC-10014,Emily,Williams,1979-11-30,454-81-3727,02474,Prenatal,M. Ortiz
+RC-10148,Kyle,Cox,1946-07-03,024-10-8017,02139,Behavioral health,R. Okafor
+RC-10261,Jeffrey,Reynolds,1987-02-13,717-04-0175,02145,Dental,J. Chen
+RC-10213,Victoria,Shaw,1943-03-28,339-66-6454,02130,Prenatal,S. Lindqvist
+RC-10165,Ryan,Diaz,1953-10-07,530-80-9712,02143,Primary care,S. Lindqvist
+RC-10303,Jack,Baker,1941-03-18,891-93-3473,02121,Primary care,D. Haddad
+RC-10122,Thomas,Brooks,1970-02-05,756-88-7383,02474,Dental,J. Chen
+RC-10211,Patrick,Flores,1948-12-12,379-36-7316,02134,Dental,J. Chen
+RC-10097,Virginia,Torres,1951-11-12,597-82-0637,02134,Dental,M. Ortiz
+RC-10182,Lawrence,Johnson,1999-12-13,304-72-5975,02139,Diabetes management,J. Chen
+RC-10116,David,Freeman,1980-06-18,225-60-9663,02215,Primary care,R. Okafor
+RC-10121,Christina,Powell,1949-12-02,733-33-7953,02139,Behavioral health,J. Chen
+RC-10130,Abigail,Warren,1999-06-18,312-48-6448,02126,Behavioral health,M. Ortiz
+RC-10076,Kyle,Graham,1989-04-18,849-36-1005,02127,Dental,S. Lindqvist
+RC-10204,Patricia,Wilson,1996-12-26,627-49-8933,02127,Prenatal,R. Okafor
+RC-10297,David,Peterson,1963-05-28,039-37-7357,02139,Primary care,S. Lindqvist
+RC-10018,Nathan,Morris,1995-05-18,530-98-9652,02474,Diabetes management,D. Haddad
+RC-10068,Gary,Reyes,1942-08-10,439-24-9170,02127,Behavioral health,R. Okafor
+RC-10057,Brandon,White,1974-03-04,122-79-1900,02445,Diabetes management,D. Haddad
+RC-10026,Philip,Butler,1958-11-02,116-77-1434,02215,Diabetes management,S. Lindqvist
+RC-10059,Judy,Johnson,1970-03-27,409-45-1247,02445,Behavioral health,J. Chen
+RC-10200,Helen,Hughes,1994-12-28,391-39-5139,02445,Diabetes management,D. Haddad
+RC-10003,Joan,Bryant,1997-06-25,329-81-2481,02124,Dental,M. Ortiz
+RC-10058,Billy,Wilson,2003-03-07,382-34-9713,02215,Primary care,A. Park
+RC-10108,Donald,King,1977-04-21,419-97-8816,02145,Prenatal,R. Okafor
+RC-10252,Jesse,Hayes,1967-10-06,128-56-7229,02139,Dental,J. Chen
+RC-10067,Zachary,Parker,1980-10-16,678-29-3147,02127,Dental,R. Okafor
+RC-10132,Jeffrey,Perry,1961-07-05,454-82-0253,02445,Diabetes management,A. Park
+RC-10185,Kathryn,Ward,1958-12-08,591-51-5415,02119,Primary care,S. Lindqvist
+RC-10189,Natalie,Stone,1949-05-10,233-17-2047,02150,Behavioral health,J. Chen
+RC-10135,Stephanie,Bennett,1984-07-16,881-89-8734,02134,Primary care,R. Okafor
+RC-10230,Kathleen,Munoz,1956-04-19,763-61-1774,02145,Diabetes management,R. Okafor
+RC-10151,Donna,Wallace,1947-05-13,840-36-0986,02143,Primary care,J. Chen
+RC-10201,Cheryl,Chavez,1966-10-21,028-51-9506,02132,Behavioral health,D. Haddad
+RC-10114,Andrew,Lewis,1943-01-25,261-70-1806,02145,Prenatal,S. Lindqvist
+RC-10020,William,Wagner,2001-01-19,409-01-8512,02126,Behavioral health,A. Park
+RC-10025,Nathan,Anderson,1986-12-21,539-81-8792,02127,Diabetes management,M. Ortiz
+RC-10102,Edward,Robertson,1994-07-17,726-04-3824,02151,Primary care,D. Haddad
+RC-10311,Susan,Jones,1998-03-16,653-06-1798,02128,Dental,D. Haddad
+RC-10256,Andrea,Fernandez,1987-03-08,722-53-1061,02127,Behavioral health,A. Park
+RC-10021,Arthur,Gibson,1980-03-25,389-48-0018,02119,Behavioral health,D. Haddad
+RC-10069,Pamela,Evans,1996-11-21,515-38-6658,02125,Dental,S. Lindqvist
+RC-10090,Michael,Medina,1993-04-06,777-82-0122,02134,Prenatal,A. Park
+RC-10305,Scott,Bell,1978-10-22,125-51-0100,02151,Behavioral health,D. Haddad
+RC-10038,Thomas,James,2003-02-19,157-95-1588,02139,Behavioral health,D. Haddad
+RC-10292,Edward,Harris,1993-05-11,699-89-4070,02128,Dental,M. Ortiz
+RC-10112,Albert,Harrison,1976-04-23,553-73-3639,02150,Diabetes management,A. Park
+RC-10295,Sara,Baker,2003-11-24,144-49-4624,02125,Diabetes management,D. Haddad
+RC-10248,Steven,Simmons,1956-07-27,590-70-6441,02128,Behavioral health,D. Haddad
+RC-10115,Gloria,Boyd,1975-11-03,765-26-1208,02121,Behavioral health,R. Okafor
+RC-10227,Emily,Patel,1986-04-22,792-42-3540,02143,Prenatal,M. Ortiz
+RC-10290,Donna,Russell,1946-06-01,109-06-6991,02130,Behavioral health,J. Chen
+RC-10196,Marilyn,Morris,1957-07-01,103-16-8196,02119,Behavioral health,A. Park
+RC-10162,Maria,Snyder,1940-06-10,630-05-7350,02474,Behavioral health,M. Ortiz
+RC-10086,Robert,Murphy,1994-08-29,324-17-4396,02119,Behavioral health,S. Lindqvist
+RC-10124,Jesse,Morris,1940-02-06,260-43-8255,02150,Prenatal,R. Okafor
+RC-10113,Teresa,Davis,1983-08-26,660-28-1251,02445,Behavioral health,A. Park
+RC-10054,Jordan,Watson,1992-09-25,735-76-0011,02215,Prenatal,A. Park
+RC-10024,Virginia,Walker,1986-02-09,816-85-9502,02474,Primary care,J. Chen
+RC-10235,Virginia,King,1981-11-30,642-14-4818,02148,Primary care,A. Park
+RC-10223,Harold,Peterson,1975-10-07,064-93-1906,02130,Primary care,R. Okafor
+RC-10232,Patrick,Olson,1960-12-24,142-96-2375,02474,Prenatal,S. Lindqvist
+RC-10150,Carolyn,Hall,1981-04-25,262-30-8223,02126,Primary care,A. Park
+RC-10315,Lauren,Brooks,1972-11-07,226-16-6934,02121,Prenatal,D. Haddad
+RC-10173,Walter,Tucker,1960-11-13,213-67-8795,02131,Dental,S. Lindqvist
+RC-10015,Julie,Morris,1974-12-24,771-80-5532,02127,Diabetes management,J. Chen
+RC-10231,Catherine,Lee,1984-11-24,140-57-5072,02143,Dental,M. Ortiz
+RC-10149,Joan,Cole,1996-04-19,160-58-8318,02121,Behavioral health,S. Lindqvist
+RC-10161,Ruth,Wilson,2001-10-25,604-63-4904,02119,Primary care,S. Lindqvist
+RC-10006,Albert,Munoz,1971-09-14,539-01-7877,02134,Prenatal,M. Ortiz
+RC-10089,James,Meyer,1994-06-14,834-74-7829,02126,Prenatal,M. Ortiz
+RC-10195,Patrick,Burns,1955-11-12,143-24-1083,02121,Dental,M. Ortiz
+RC-10274,Carl,Woods,1966-05-16,343-92-6064,02143,Primary care,R. Okafor
+RC-10239,Paul,Cruz,1988-11-01,112-27-1953,02130,Primary care,M. Ortiz
+RC-10032,Joseph,Baker,1997-03-13,864-46-4260,02145,Prenatal,A. Park
+RC-10044,Alexis,Cruz,1946-03-05,646-24-4642,02119,Dental,D. Haddad
+RC-10214,Roy,Hernandez,1976-12-24,581-51-0283,02139,Diabetes management,R. Okafor
+RC-10301,Cynthia,Warren,1944-09-14,603-29-7396,02150,Dental,D. Haddad
+RC-10191,Kathleen,Jimenez,1995-01-21,165-82-3649,02124,Prenatal,S. Lindqvist
+RC-10061,Rebecca,Jones,1992-08-19,740-89-1539,02119,Dental,J. Chen
+RC-10258,Nicholas,Castro,2002-11-09,040-92-9059,02130,Primary care,M. Ortiz
+RC-10267,Roy,Morales,1999-02-13,610-55-5458,02132,Dental,A. Park
+RC-10039,Lisa,Holmes,1964-08-06,566-27-8457,02151,Prenatal,S. Lindqvist
+RC-10119,Ann,Aguilar,1947-06-02,383-77-4889,02126,Diabetes management,A. Park
+RC-10070,Jonathan,Smith,1997-04-09,535-62-8094,02125,Dental,R. Okafor
+RC-10066,Marilyn,Ortiz,1958-06-05,761-05-3386,02151,Dental,R. Okafor
+RC-10126,Patrick,Marshall,1945-07-15,380-13-2186,02145,Prenatal,D. Haddad
+RC-10094,Thomas,Richardson,1949-07-26,388-71-0177,02143,Primary care,J. Chen
+RC-20001,Jordan,Ellison,1988-04-17,,02139,Behavioral health,A. Park
+RC-10192,Frank,Bell,1977-09-10,419-05-2793,02134,Diabetes management,D. Haddad
+RC-10022,Olivia,James,1966-11-24,573-69-8241,02119,Primary care,J. Chen
+RC-10055,Samantha,Hughes,1991-03-06,811-94-3799,02445,Behavioral health,R. Okafor
+RC-10242,Michael,Jordan,1989-03-04,137-88-9246,02127,Behavioral health,J. Chen
+RC-10234,Angela,Henry,1967-09-27,121-46-8453,02124,Primary care,M. Ortiz
+RC-10269,Gary,Edwards,1965-11-01,480-37-7626,02126,Primary care,M. Ortiz
+RC-10083,Brittany,Sanchez,1945-10-12,600-89-2145,02125,Diabetes management,R. Okafor
+RC-10106,Kenneth,Dixon,1967-02-07,785-06-9877,02148,Primary care,M. Ortiz
+RC-10198,Deborah,Hall,1989-03-07,276-65-9866,02148,Behavioral health,R. Okafor
+RC-10125,Bradley,Coleman,1940-11-21,461-92-6647,02127,Primary care,M. Ortiz
+RC-10180,Wayne,Morris,1978-04-09,095-45-8341,02125,Prenatal,S. Lindqvist
+RC-10098,Jack,Perez,1968-10-08,328-57-8798,02134,Primary care,R. Okafor
+RC-10220,Samantha,Guzman,1970-10-23,276-21-4646,02139,Diabetes management,D. Haddad
+RC-10107,Linda,Stone,1956-08-14,226-59-1488,02130,Diabetes management,A. Park
+RC-10229,Stephanie,Kim,1987-05-04,390-84-1110,02128,Behavioral health,S. Lindqvist
+RC-10037,Albert,Howard,1994-08-14,871-41-6298,02139,Diabetes management,R. Okafor
+RC-10310,Virginia,Stevens,1963-04-23,683-99-9043,02139,Behavioral health,R. Okafor
+RC-10226,Christine,Adams,1999-05-12,664-13-8015,02121,Dental,M. Ortiz
