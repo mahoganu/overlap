@@ -12,7 +12,6 @@ pub const BG: Color32 = Color32::from_rgb(0x00, 0x00, 0x00);
 pub const SURFACE_1: Color32 = Color32::from_rgb(0x14, 0x14, 0x14);
 pub const SURFACE_2: Color32 = Color32::from_rgb(0x1F, 0x1F, 0x1F);
 pub const LINE: Color32 = Color32::from_rgb(0x2B, 0x2B, 0x2B);
-pub const LINE_HOVER: Color32 = Color32::from_rgb(0x3D, 0x3D, 0x3D);
 pub const TEXT_DISABLED: Color32 = Color32::from_rgb(0x5C, 0x5C, 0x5C);
 pub const LINE_STRONG: Color32 = Color32::from_rgb(0x8C, 0x8C, 0x8C);
 pub const TEXT_3: Color32 = LINE_STRONG;
@@ -28,11 +27,11 @@ pub const ERR_TEXT: Color32 = Color32::from_rgb(0xFF, 0xBE, 0xBA);
 /// The reading width (§6.3 --w-read).
 pub const READ_WIDTH: f32 = 760.0;
 
-fn bold() -> FontFamily {
+pub fn bold() -> FontFamily {
     FontFamily::Name("bold".into())
 }
 
-fn xbold() -> FontFamily {
+pub fn xbold() -> FontFamily {
     FontFamily::Name("xbold".into())
 }
 
@@ -162,6 +161,7 @@ pub fn primary(ui: &mut Ui, s: &str, enabled: bool) -> Response {
     if resp.has_focus() {
         ui.painter().rect_stroke(rect.expand(4.0), CornerRadius::ZERO, Stroke::new(2.0, TEXT), StrokeKind::Outside);
     }
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, s));
     resp.on_hover_cursor(if enabled { egui::CursorIcon::PointingHand } else { egui::CursorIcon::Default })
 }
 
@@ -170,9 +170,13 @@ pub fn secondary(ui: &mut Ui, s: &str) -> Response {
     ui.add(egui::Button::new(label(s).size(12.0)).min_size(Vec2::new(0.0, 44.0)))
 }
 
-/// Ghost button: no outline, `--text-2`; inverts on hover.
+/// Ghost button: no outline, `--text-2`; inverts on hover (the label takes the widget colour).
 pub fn ghost(ui: &mut Ui, s: &str) -> Response {
-    ui.add(egui::Button::new(label(s).size(12.0).color(TEXT_2)).frame_when_inactive(false).min_size(Vec2::new(0.0, 44.0)))
+    ui.scope(|ui| {
+        ui.visuals_mut().widgets.inactive.fg_stroke.color = TEXT_2;
+        ui.add(egui::Button::new(label(s).size(12.0)).frame_when_inactive(false).min_size(Vec2::new(0.0, 44.0)))
+    })
+    .inner
 }
 
 /// A landing row: name on the left, route on the right, a hairline below, and a blue bar on the
@@ -194,18 +198,19 @@ pub fn row(ui: &mut Ui, name: &str, route: &str) -> Response {
     let p = ui.painter();
     p.galley(egui::pos2(rect.left() + 16.0, rect.center().y - name_g.size().y / 2.0), name_g, TEXT);
     p.galley(egui::pos2(rect.right() - 4.0 - route_g.size().x, rect.center().y - route_g.size().y / 2.0), route_g, route_c);
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name));
     resp.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
-/// A status lamp (10px square, stepped blink) and its word (§11.11).
-pub fn status(ui: &mut Ui, colour: Color32, word: &str, detail: &str) {
-    ui.horizontal(|ui| {
+/// A status lamp (10px square) and its word (§11.11). It blinks only while work is under way.
+pub fn status(ui: &mut Ui, colour: Color32, word: &str, detail: &str, blink: bool) {
+    ui.horizontal_wrapped(|ui| {
         let (rect, _) = ui.allocate_exact_size(Vec2::splat(10.0), Sense::hover());
-        let t = ui.input(|i| i.time);
-        let on = (t % 2.0) < 1.4;
-        let c = if on { colour } else { colour.gamma_multiply(0.2) };
-        ui.painter().rect_filled(rect, CornerRadius::ZERO, c);
-        ui.ctx().request_repaint_after(std::time::Duration::from_millis(200));
+        let on = !blink || (ui.input(|i| i.time) % 2.0) < 1.4;
+        ui.painter().rect_filled(rect, CornerRadius::ZERO, if on { colour } else { colour.gamma_multiply(0.2) });
+        if blink {
+            ui.ctx().request_repaint_after(std::time::Duration::from_millis(200));
+        }
         ui.label(label(word).color(TEXT));
         if !detail.is_empty() {
             ui.label(text(detail, TEXT_2).size(13.0));

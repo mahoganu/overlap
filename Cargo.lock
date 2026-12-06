@@ -569,6 +569,7 @@ dependencies = [
  "atoi_simd",
  "byteorder",
  "cfb",
+ "chrono",
  "codepage",
  "encoding_rs",
  "fast-float2",
@@ -705,6 +706,18 @@ dependencies = [
  "cipher",
  "poly1305",
  "zeroize",
+]
+
+[[package]]
+name = "chrono"
+version = "0.4.45"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1aa79e62e7697b8e29b513a68abacf485adcd1fe8284a4316c5ae868e6633327"
+dependencies = [
+ "iana-time-zone",
+ "num-traits",
+ "serde",
+ "windows-link 0.2.1",
 ]
 
 [[package]]
@@ -928,7 +941,6 @@ dependencies = [
  "cfg-if",
  "cpufeatures 0.2.17",
  "curve25519-dalek-derive",
- "digest 0.10.7",
  "fiat-crypto",
  "rand_core 0.6.4",
  "rustc_version",
@@ -1085,7 +1097,6 @@ dependencies = [
  "egui-winit",
  "egui_glow",
  "egui_system_font_provider",
- "glow",
  "glutin",
  "glutin-winit",
  "image",
@@ -1876,6 +1887,30 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "27f864f10dfb56725ce5ce5472bc52252c8f93a4ab86327122cebf62c5f59a17"
 dependencies = [
  "typenum",
+]
+
+[[package]]
+name = "iana-time-zone"
+version = "0.1.65"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e31bc9ad994ba00e440a8aa5c9ef0ec67d5cb5e5cb0cc7f8b744a35b389cc470"
+dependencies = [
+ "android_system_properties",
+ "core-foundation-sys",
+ "iana-time-zone-haiku",
+ "js-sys",
+ "log",
+ "wasm-bindgen",
+ "windows-core",
+]
+
+[[package]]
+name = "iana-time-zone-haiku"
+version = "0.1.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f31827a206f56af32e590ba56d5d2d085f558508192593743f16b2306495269f"
+dependencies = [
+ "cc",
 ]
 
 [[package]]
@@ -2792,10 +2827,12 @@ name = "overlap"
 version = "0.1.0"
 dependencies = [
  "calamine",
+ "chrono",
  "eframe",
  "overlap-core",
- "rand_core 0.6.4",
  "rfd",
+ "rustls",
+ "serde",
  "serde_json",
  "tungstenite",
 ]
@@ -2805,7 +2842,6 @@ name = "overlap-core"
 version = "0.1.0"
 dependencies = [
  "chacha20poly1305",
- "curve25519-dalek",
  "hkdf",
  "hmac",
  "rand_core 0.6.4",
@@ -2813,7 +2849,6 @@ dependencies = [
  "serde_json",
  "sha2",
  "spake2",
- "subtle",
  "unicode-normalization",
  "voprf",
 ]
@@ -3349,6 +3384,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "86c8de8f13bac4bb046743409c751e2343621c0293a805c143ede57c5c95c3f8"
 dependencies = [
  "once_cell",
+ "ring",
  "rustls-pki-types",
  "rustls-webpki",
  "subtle",

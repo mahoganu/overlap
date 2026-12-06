@@ -8,16 +8,6 @@ pub fn random_bytes<const N: usize>() -> [u8; N] {
     b
 }
 
-pub fn hex(b: &[u8]) -> String {
-    const H: &[u8; 16] = b"0123456789abcdef";
-    let mut s = String::with_capacity(b.len() * 2);
-    for x in b {
-        s.push(H[(x >> 4) as usize] as char);
-        s.push(H[(x & 15) as usize] as char);
-    }
-    s
-}
-
 /// Uniform Fisher-Yates permutation of 0..n from the OS CSPRNG.
 pub fn random_permutation(n: usize) -> Vec<u32> {
     let mut p: Vec<u32> = (0..n as u32).collect();

@@ -1,5 +1,5 @@
 //! One exchange, run on a background thread. The window sends it the person's decision and
-//! shows the events it reports.
+//! shows the events it reports. Every run ends with exactly one `Done` or `Failed`.
 
 use crate::{load, net};
 use overlap_core::code;
@@ -9,9 +9,9 @@ use overlap_core::exchange::{self, Plan};
 use overlap_core::fields::Mapping;
 use overlap_core::output::results_csv;
 use overlap_core::session::{handshake, Role};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::mpsc::{channel, Receiver, Sender};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 pub enum Side {
     Start,
@@ -31,8 +31,7 @@ pub enum Event {
 pub struct Job {
     pub events: Receiver<Event>,
     decision: Sender<bool>,
-    cancel: Arc<Mutex<Option<net::Cancel>>>,
-    cancelled: Arc<AtomicBool>,
+    cancel: Arc<net::Cancel>,
 }
 
 impl Job {
@@ -41,30 +40,29 @@ impl Job {
     }
 
     pub fn cancel(&self) {
-        self.cancelled.store(true, Ordering::SeqCst);
+        self.cancel.cancel();
         let _ = self.decision.send(false);
-        if let Some(c) = self.cancel.lock().unwrap().as_ref() {
-            c.cancel();
-        }
     }
 }
 
-pub fn spawn(relay: String, side: Side, table: Table, mapping: Mapping, wake: impl Fn() + Send + 'static) -> Job {
+pub fn spawn(relay: String, side: Side, table: Arc<Table>, mapping: Mapping, wake: impl Fn() + Send + 'static) -> Job {
     let (ev_tx, events) = channel();
     let (decision, dec_rx) = channel();
-    let cancel = Arc::new(Mutex::new(None));
-    let cancelled = Arc::new(AtomicBool::new(false));
-    let job = Job { events, decision, cancel: cancel.clone(), cancelled: cancelled.clone() };
+    let cancel = Arc::new(net::Cancel::default());
+    let job = Job { events, decision, cancel: cancel.clone() };
     std::thread::spawn(move || {
         let send = |e: Event| {
             let _ = ev_tx.send(e);
             wake();
         };
-        let result = run(&relay, side, &table, &mapping, &cancel, &dec_rx, &send);
+        let result = catch_unwind(AssertUnwindSafe(|| run(&relay, side, &table, &mapping, &cancel, &dec_rx, &send)));
         match result {
-            Ok(e) => send(e),
-            Err(_) if cancelled.load(Ordering::SeqCst) => send(Event::Failed("Cancelled. Nothing was shared.".into())),
-            Err(e) => send(Event::Failed(e.to_string())),
+            Ok(Ok(())) => {}
+            Ok(Err(_)) if cancel.is_cancelled() => send(Event::Failed(Error::Cancelled.to_string())),
+            Ok(Err(e)) => send(Event::Failed(e.to_string())),
+            Err(_) => send(Event::Failed(
+                "Something went wrong inside Overlap, so the exchange stopped. Please start again.".into(),
+            )),
         }
     });
     job
@@ -75,17 +73,18 @@ fn run(
     side: Side,
     table: &Table,
     mapping: &Mapping,
-    cancel: &Mutex<Option<net::Cancel>>,
+    cancel: &Arc<net::Cancel>,
     decisions: &Receiver<bool>,
     send: &dyn Fn(Event),
-) -> Result<Event> {
+) -> Result<()> {
     let offer = exchange::make_offer(table, mapping)?;
     let status = |s: &str| send(Event::Status(s.into()));
+    let stop_if_cancelled = || if cancel.is_cancelled() { Err(Error::Cancelled) } else { Ok(()) };
     let (link, role, code) = match side {
         Side::Start => {
             status("Getting a code");
-            let (mut link, room, c) = net::create(relay)?;
-            *cancel.lock().unwrap() = Some(c);
+            let (mut link, room) = net::create(relay, cancel)?;
+            stop_if_cancelled()?;
             let code = code::new_code(room);
             send(Event::Code(code.clone()));
             status("Waiting for your partner to type the code");
@@ -93,15 +92,13 @@ fn run(
             (link, Role::Start, code)
         }
         Side::Join(typed) => {
-            let (room, code) = code::parse(&typed).ok_or_else(|| {
-                Error::Usage("That doesn't look like a code. It's a number and two words, like 4127-acorn-wiry.".into())
-            })?;
+            let (room, code) = code::parse(&typed).ok_or_else(|| Error::Usage(code::HELP.into()))?;
             status("Connecting");
-            let (link, c) = net::join(relay, room)?;
-            *cancel.lock().unwrap() = Some(c);
+            let link = net::join(relay, room, cancel)?;
             (link, Role::Join, code)
         }
     };
+    stop_if_cancelled()?;
     status("Checking the code");
     let mut s = handshake(link, role, &code)?;
     let plan = exchange::agree(&mut s, &offer)?;
@@ -110,7 +107,12 @@ fn run(
     if yes {
         status("Waiting for your partner to agree");
     }
-    exchange::consent(&mut s, yes)?;
+    exchange::consent(&mut s, yes).map_err(|e| match e {
+        Error::Network(_) => Error::Network("Your partner left before agreeing. Nothing was shared.".into()),
+        e => e,
+    })?;
     let out = exchange::run(&mut s, &plan, table, mapping, load::current_year(), &|m| status(m))?;
-    Ok(Event::Done { matched: out.matches.len(), ambiguous: out.ambiguous, csv: results_csv(table, &plan, &out) })
+    // Report before closing the connection, which can take a moment.
+    send(Event::Done { matched: out.matches.len(), ambiguous: out.ambiguous, csv: results_csv(table, &plan, &out) });
+    Ok(())
 }

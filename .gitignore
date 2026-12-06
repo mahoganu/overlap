@@ -1,5 +1,2 @@
 /target
 /dist
-*.key
-*.key.lock
-/mailbox-data

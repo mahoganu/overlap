@@ -17,7 +17,7 @@ fn start_relay() -> String {
 fn job(relay: &str, side: Side, file: &str, share: &[&str]) -> Job {
     let t = load::open(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples").join(file)).unwrap();
     let m = Mapping { fields: detect(&t.header), share: share.iter().map(|s| t.column(s).unwrap()).collect() };
-    flow::spawn(relay.to_string(), side, t, m, || {})
+    flow::spawn(relay.to_string(), side, std::sync::Arc::new(t), m, || {})
 }
 
 /// Answer the agreement question with `agree`; return the final event.
@@ -173,4 +173,94 @@ fn the_clinic_and_shelter_examples_match_as_designed() {
         assert_eq!(csv.matches(key).count(), n, "{key}");
     }
     assert!(csv.contains("'=HYPERLINK"), "the formula-looking bed value arrives neutralized");
+}
+
+/// Large lists make the matching messages far bigger than network buffers. Both sides must not
+/// block writing to each other at the same time, or the exchange deadlocks.
+#[test]
+fn large_lists_do_not_deadlock() {
+    use overlap_core::csv::Table;
+    fn table(range: std::ops::Range<u32>) -> Table {
+        let header = vec!["id".into(), "ssn".into(), "note".into()];
+        // Unique SSNs: (group, serial) encodes i in base 89.
+        let rows = range.map(|i| vec![format!("r{i}"), format!("234-{:02}-{:04}", 10 + i % 89, 1000 + i / 89), format!("n{i}")]).collect();
+        Table { header, rows }
+    }
+    let relay = start_relay();
+    let spawn = |side: Side, t: Table| {
+        let m = Mapping { fields: detect(&t.header), share: vec![2] };
+        flow::spawn(relay.clone(), side, std::sync::Arc::new(t), m, || {})
+    };
+    let n: u32 = std::env::var("OVERLAP_TEST_ROWS").ok().and_then(|v| v.parse().ok()).unwrap_or(30_000);
+    let a = spawn(Side::Start, table(0..n));
+    let (code_tx, code_rx) = std::sync::mpsc::channel::<String>();
+    let relay2 = relay.clone();
+    let tb = std::thread::spawn(move || {
+        let n: u32 = std::env::var("OVERLAP_TEST_ROWS").ok().and_then(|v| v.parse().ok()).unwrap_or(30_000);
+        let t = table(n / 3 * 2..n / 3 * 2 + n);
+        let m = Mapping { fields: detect(&t.header), share: vec![2] };
+        let b = flow::spawn(relay2, Side::Join(code_rx.recv().unwrap()), std::sync::Arc::new(t), m, || {});
+        drive(&b, true, |_| {})
+    });
+    let ea = drive(&a, true, |c| code_tx.send(c).unwrap());
+    let Event::Done { matched, .. } = ea else { panic!("start side failed") };
+    let Event::Done { matched: mb, .. } = tb.join().unwrap() else { panic!("join side failed") };
+    let n: usize = std::env::var("OVERLAP_TEST_ROWS").ok().and_then(|v| v.parse().ok()).unwrap_or(30_000);
+    assert_eq!((matched, mb), (n - n / 3 * 2, n - n / 3 * 2));
+}
+
+#[test]
+fn guessing_codes_is_rate_limited() {
+    let relay = start_relay();
+    let mut refused = None;
+    for i in 0..40 {
+        let b = job(&relay, Side::Join(format!("{}-acid-acorn", 10_000 + i)), "shelter.csv", &[]);
+        let Event::Failed(m) = drive(&b, true, |_| {}) else { panic!("an unknown room can't succeed") };
+        if m.contains("Too many codes") {
+            refused = Some(i);
+            break;
+        }
+        assert!(m.contains("isn't active"), "{m}");
+    }
+    assert_eq!(refused, Some(30), "the 31st attempt in a minute is refused");
+}
+
+#[test]
+fn codes_have_five_digit_rooms() {
+    let relay = start_relay();
+    let a = job(&relay, Side::Start, "clinic.csv", &[]);
+    let code = loop {
+        if let Event::Code(c) = a.events.recv_timeout(Duration::from_secs(20)).expect("code") {
+            break c;
+        }
+    };
+    a.cancel();
+    let room = code.split('-').next().unwrap();
+    assert_eq!(room.len(), 5, "{code}");
+}
+
+#[test]
+fn cancel_works_while_connecting() {
+    // A server that accepts the connection and then never answers.
+    let silent = TcpListener::bind("127.0.0.1:0").unwrap();
+    let relay = format!("ws://{}", silent.local_addr().unwrap());
+    std::thread::spawn(move || {
+        let _held: Vec<_> = silent.incoming().take(1).collect();
+        std::thread::sleep(Duration::from_secs(60));
+    });
+    let a = job(&relay, Side::Start, "clinic.csv", &[]);
+    std::thread::sleep(Duration::from_millis(500));
+    let t = std::time::Instant::now();
+    a.cancel();
+    loop {
+        match a.events.recv_timeout(Duration::from_secs(10)).expect("cancel took too long") {
+            Event::Failed(m) => {
+                assert!(m.contains("Cancelled"), "{m}");
+                break;
+            }
+            Event::Status(_) => {}
+            _ => panic!("unexpected event"),
+        }
+    }
+    assert!(t.elapsed() < Duration::from_secs(3));
 }

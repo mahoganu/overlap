@@ -9,7 +9,6 @@ use hmac::{Hmac, Mac};
 use sha2::{Digest, Sha256};
 use spake2::{Ed25519Group, Identity, Password, Spake2};
 use std::sync::mpsc::{channel, Receiver, Sender};
-use subtle::ConstantTimeEq;
 
 use crate::error::{partner, Error, Result};
 use crate::util::padme;
@@ -17,7 +16,8 @@ use crate::util::padme;
 /// One relay message is at most this large; longer messages are split.
 pub const MAX_FRAME: usize = 8 * 1024 * 1024;
 const CHUNK: usize = 4 * 1024 * 1024;
-const MAX_MESSAGE: usize = 1 << 30;
+/// The largest single message, after reassembly.
+pub const MAX_MESSAGE: usize = 1 << 30;
 
 /// Ordered, reliable delivery of opaque messages between the two apps.
 pub trait Channel {
@@ -25,8 +25,7 @@ pub trait Channel {
     fn recv(&mut self) -> Result<Vec<u8>>;
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-#[serde(rename_all = "lowercase")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Role {
     /// Got the code and read it out.
     Start,
@@ -52,12 +51,12 @@ pub struct Secure<C: Channel> {
     received: u64,
 }
 
-fn hmac(key: &[u8], parts: &[&[u8]]) -> [u8; 32] {
+fn hmac(key: &[u8], parts: &[&[u8]]) -> Hmac<Sha256> {
     let mut m = <Hmac<Sha256> as Mac>::new_from_slice(key).expect("hmac key");
     for p in parts {
         m.update(p);
     }
-    m.finalize().into_bytes().into()
+    m
 }
 
 /// Run SPAKE2 over `code` and confirm both sides derived the same key.
@@ -80,11 +79,10 @@ pub fn handshake<C: Channel>(mut ch: C, role: Role, code: &str) -> Result<Secure
     Hkdf::<Sha256>::new(Some(&th), &key).expand(b"overlap/1 keys", &mut okm).expect("hkdf length");
     let (k_sj, k_js, kc) = (&okm[..32], &okm[32..64], &okm[64..]);
     let other = if role == Role::Start { Role::Join } else { Role::Start };
-    ch.send(&hmac(kc, &[role.tag().as_bytes(), &th]))?;
+    ch.send(&hmac(kc, &[role.tag().as_bytes(), &th]).finalize().into_bytes())?;
     let confirm = ch.recv()?;
-    if !bool::from(confirm.as_slice().ct_eq(&hmac(kc, &[other.tag().as_bytes(), &th]))) {
-        return Err(Error::WrongCode);
-    }
+    // verify_slice compares in constant time.
+    hmac(kc, &[other.tag().as_bytes(), &th]).verify_slice(&confirm).map_err(|_| Error::WrongCode)?;
     let (k_out, k_in) = if role == Role::Start { (k_sj, k_js) } else { (k_js, k_sj) };
     Ok(Secure {
         ch,

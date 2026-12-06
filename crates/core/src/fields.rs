@@ -33,30 +33,17 @@ impl Field {
             Field::Phone => "Phone",
         }
     }
-
-    fn header_names(self) -> &'static [&'static str] {
-        match self {
-            Field::First => &["first", "firstname", "given", "givenname", "fname", "forename"],
-            Field::Last => &["last", "lastname", "surname", "familyname", "lname"],
-            Field::Dob => &["dob", "birthdate", "dateofbirth", "birthday", "birth"],
-            Field::Ssn => &["ssn", "social", "socialsecurity", "socialsecuritynumber", "ssnnumber", "ss"],
-            Field::Zip => &["zip", "zipcode", "postal", "postalcode", "postcode"],
-            Field::Email => &["email", "emailaddress", "mail"],
-            Field::Phone => &["phone", "phonenumber", "telephone", "mobile", "cell", "tel"],
-        }
-    }
 }
 
 /// Matching keys, tried in this order; the first that matches wins. Only keys whose fields both
-/// sides have are used. Every key here is strong enough that a partner cannot enumerate it and
-/// rarely matches two different people.
+/// sides have are used. Email and phone are paired with first name because households share them.
 pub const KEYS: &[&[Field]] = &[
     &[Field::Ssn],
     &[Field::Last, Field::First, Field::Dob],
     &[Field::First, Field::Dob, Field::Zip],
     &[Field::Last, Field::Dob, Field::Zip],
-    &[Field::Email],
-    &[Field::Phone],
+    &[Field::First, Field::Email],
+    &[Field::First, Field::Phone],
 ];
 
 pub fn keys_for(fields: &BTreeSet<Field>) -> Vec<Vec<Field>> {
@@ -74,15 +61,39 @@ pub struct Mapping {
     pub share: Vec<usize>,
 }
 
-/// Find each field's column from the header names.
+/// Which field a header names, if any: "Client First Name", "DOB (MM/DD/YYYY)", "Zip/Postal",
+/// "Cell Phone", "Social Security No." and so on, but not "Last Visit".
+fn classify(header: &str) -> Option<Field> {
+    let lower = header.to_lowercase();
+    let words: Vec<&str> = lower.split(|c: char| !c.is_ascii_alphanumeric()).filter(|w| !w.is_empty()).collect();
+    let joined: String = words.concat();
+    let has = |w: &str| words.contains(&w);
+    let named = has("name") || has("nm") || words.len() == 1;
+    if has("dob") || joined.contains("birth") {
+        Some(Field::Dob)
+    } else if has("ssn") || joined.contains("socialsecurity") || has("social") || joined == "ss" || joined == "ssno" {
+        Some(Field::Ssn)
+    } else if joined.contains("zip") || joined.contains("postal") || joined.contains("postcode") {
+        Some(Field::Zip)
+    } else if joined.contains("email") || has("mail") {
+        Some(Field::Email)
+    } else if joined.contains("phone") || ["tel", "mobile", "cell"].iter().any(|w| has(w)) {
+        Some(Field::Phone)
+    } else if (has("first") && named) || has("given") || has("forename") || has("fname") || joined == "givenname" {
+        Some(Field::First)
+    } else if (has("last") && named) || has("surname") || has("family") || has("lname") {
+        Some(Field::Last)
+    } else {
+        None
+    }
+}
+
+/// Find each field's column from the header names (the first column that names it).
 pub fn detect(header: &[String]) -> BTreeMap<Field, usize> {
-    let norm = |h: &str| h.to_lowercase().chars().filter(|c| c.is_ascii_alphanumeric()).collect::<String>();
     let mut out = BTreeMap::new();
-    for f in Field::ALL {
-        if let Some(i) = header.iter().position(|h| f.header_names().contains(&norm(h).as_str())) {
-            if !out.values().any(|&v| v == i) {
-                out.insert(f, i);
-            }
+    for (i, h) in header.iter().enumerate() {
+        if let Some(f) = classify(h) {
+            out.entry(f).or_insert(i);
         }
     }
     out
@@ -104,22 +115,38 @@ impl Mapping {
     }
 }
 
+/// Each row's cleaned value of field `f` from column `c`; None where missing or unreadable.
+pub fn clean_column(table: &Table, f: Field, c: usize, max_year: i32) -> Vec<Option<String>> {
+    let day_first = f == Field::Dob && clean::day_first(table.rows.iter().map(|r| r[c].as_str()));
+    table.rows.iter().map(|r| clean::field(f, &r[c], max_year, day_first)).collect()
+}
+
+/// For each mapped field, how many non-empty values couldn't be read.
+pub fn unreadable(table: &Table, m: &Mapping, max_year: i32) -> Vec<(Field, usize)> {
+    m.fields
+        .iter()
+        .map(|(f, &c)| {
+            let cleaned = clean_column(table, *f, c, max_year);
+            (*f, table.rows.iter().zip(&cleaned).filter(|(r, v)| v.is_none() && !r[c].trim().is_empty()).count())
+        })
+        .filter(|(_, n)| *n > 0)
+        .collect()
+}
+
 /// Key values per row and key: `level || 0x1f || value || 0x1f || value ...`, so values of
 /// different keys never collide. None where a field is missing or unusable.
 pub fn key_values(keys: &[Vec<Field>], table: &Table, m: &Mapping, max_year: i32) -> Vec<Vec<Option<Vec<u8>>>> {
-    table
-        .rows
-        .iter()
+    let cleaned: BTreeMap<Field, Vec<Option<String>>> =
+        m.fields.iter().map(|(f, &c)| (*f, clean_column(table, *f, c, max_year))).collect();
+    (0..table.rows.len())
         .map(|row| {
-            let clean: BTreeMap<Field, Option<String>> =
-                m.fields.iter().map(|(f, &c)| (*f, clean::field(*f, &row[c], max_year))).collect();
             keys.iter()
                 .enumerate()
                 .map(|(level, key)| {
                     let mut out = vec![level as u8];
                     for f in key {
                         out.push(0x1f);
-                        out.extend_from_slice(clean.get(f)?.as_ref()?.as_bytes());
+                        out.extend_from_slice(cleaned.get(f)?[row].as_ref()?.as_bytes());
                     }
                     Some(out)
                 })
@@ -146,9 +173,23 @@ mod tests {
     }
 
     #[test]
+    fn detects_real_world_headers() {
+        for (h, f) in [
+            ("DOB (MM/DD/YYYY)", Some(Field::Dob)), ("Patient DOB", Some(Field::Dob)), ("Birth Date", Some(Field::Dob)),
+            ("Client First Name", Some(Field::First)), ("Given name", Some(Field::First)), ("Surname", Some(Field::Last)),
+            ("Zip/Postal", Some(Field::Zip)), ("Cell Phone", Some(Field::Phone)), ("Tel", Some(Field::Phone)),
+            ("Social Security No.", Some(Field::Ssn)), ("E-mail", Some(Field::Email)),
+            ("Last Visit", None), ("First Visit", None), ("Case Manager", None), ("Program", None),
+        ] {
+            assert_eq!(classify(h), f, "{h}");
+        }
+    }
+
+    #[test]
     fn keys_follow_available_fields() {
         let have: BTreeSet<Field> = [Field::First, Field::Last, Field::Dob].into();
         assert_eq!(keys_for(&have), vec![vec![Field::Last, Field::First, Field::Dob]]);
         assert!(keys_for(&[Field::First].into()).is_empty());
+        assert!(keys_for(&[Field::Email, Field::Phone].into()).is_empty(), "email or phone alone can pair family members");
     }
 }

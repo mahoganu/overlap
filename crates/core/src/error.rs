@@ -27,7 +27,7 @@ impl fmt::Display for Error {
             Error::PartnerDeclined => write!(f, "Your partner chose not to go ahead. Nothing was shared."),
             Error::Partner(m) => write!(f, "The exchange stopped because {m}. Nothing further was shared."),
             Error::Network(m) => write!(f, "{m}"),
-            Error::Cancelled => write!(f, "Cancelled."),
+            Error::Cancelled => write!(f, "Cancelled. Nothing was shared."),
         }
     }
 }

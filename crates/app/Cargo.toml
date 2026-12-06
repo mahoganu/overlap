@@ -6,11 +6,14 @@ rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
-calamine = "0.39.0"
+calamine = { version = "0.39.0", features = ["chrono"] }
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
 eframe = { version = "0.38", optional = true }
 overlap-core.workspace = true
-rand_core = "0.6"
 rfd = { version = "0.18", optional = true }
+# tungstenite's TLS needs a crypto provider; without one every wss:// connection panics.
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+serde.workspace = true
 serde_json = "1"
 tungstenite = { version = "0.30", features = ["rustls-tls-webpki-roots"] }
 
@@ -18,5 +21,3 @@ tungstenite = { version = "0.30", features = ["rustls-tls-webpki-roots"] }
 # The window. Build with --no-default-features for a headless relay (no desktop libraries needed).
 default = ["gui"]
 gui = ["dep:eframe", "dep:rfd"]
-# Development only: render with OpenGL so EFRAME_SCREENSHOT_TO=file.png can capture a screen.
-screenshot = ["gui", "eframe/glow", "eframe/__screenshot"]

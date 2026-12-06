@@ -1,37 +1,51 @@
 //! The relay: pairs two apps by a room number and forwards their (encrypted) messages.
-//! It stores nothing and logs no addresses. `/new` opens a room and answers `{"room": n}`;
-//! `/join/<n>` pairs with it once; both then get `{"paired": true}` and binary messages flow.
+//! It stores nothing and logs no addresses. `.../new` opens a room and answers `{"room": n}`;
+//! `.../join/<n>` pairs with it once; both then get `"paired"` and binary messages flow.
+//!
+//! Limits: each direction buffers at most `QUEUE` frames (a slow reader pauses the sender, it
+//! never grows memory), a client that stops reading is dropped after `WRITE_TIMEOUT`, and each
+//! address may hold `PER_ADDRESS_ROOMS` open rooms and try `JOINS_PER_MINUTE` codes a minute.
 
-use overlap_core::session::MAX_FRAME;
-use rand_core::{OsRng, RngCore};
-use std::collections::HashMap;
+use crate::proto::{ws_config, Control, ROOMS};
+use overlap_core::util::random_bytes;
+use std::collections::{HashMap, VecDeque};
 use std::io::ErrorKind;
-use std::net::{TcpListener, TcpStream};
+use std::net::{IpAddr, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::mpsc::{channel, Sender, TryRecvError};
+use std::sync::mpsc::{sync_channel, Receiver, SyncSender, TryRecvError, TrySendError};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tungstenite::handshake::server::{Request, Response};
-use tungstenite::protocol::WebSocketConfig;
-use tungstenite::{accept_hdr_with_config, Message};
+use tungstenite::{accept_hdr_with_config, Message, WebSocket};
 
-const MAX_ROOMS: usize = 8000;
+const MAX_ROOMS: usize = 20_000;
 const MAX_CONNECTIONS: usize = 2 * MAX_ROOMS;
+const PER_ADDRESS_ROOMS: usize = 20;
+const JOINS_PER_MINUTE: usize = 30;
+const QUEUE: usize = 8;
 const UNPAIRED_FOR: Duration = Duration::from_secs(60 * 60);
 const IDLE_FOR: Duration = Duration::from_secs(30 * 60);
+const WRITE_TIMEOUT: Duration = Duration::from_secs(120);
 
 enum ToPeer {
     Data(Vec<u8>),
-    Paired(Sender<ToPeer>),
-    Closed,
+    Paired(SyncSender<ToPeer>),
 }
 
 struct Room {
-    creator: Sender<ToPeer>,
-    paired: bool,
+    /// Taken by the joiner, so only the partner can reach the creator.
+    creator: Option<SyncSender<ToPeer>>,
+    address: IpAddr,
 }
 
-type Rooms = Arc<Mutex<HashMap<u32, Room>>>;
+#[derive(Default)]
+struct State {
+    rooms: HashMap<u32, Room>,
+    rooms_by_address: HashMap<IpAddr, usize>,
+    joins: HashMap<IpAddr, VecDeque<Instant>>,
+}
+
+type Shared = Arc<Mutex<State>>;
 
 pub fn serve(listen: &str) -> std::io::Result<()> {
     let listener = TcpListener::bind(listen)?;
@@ -40,7 +54,7 @@ pub fn serve(listen: &str) -> std::io::Result<()> {
 }
 
 pub fn serve_on(listener: TcpListener) -> std::io::Result<()> {
-    let rooms: Rooms = Arc::default();
+    let state: Shared = Arc::default();
     let active = Arc::new(AtomicUsize::new(0));
     for stream in listener.incoming() {
         let Ok(stream) = stream else { continue };
@@ -48,126 +62,177 @@ pub fn serve_on(listener: TcpListener) -> std::io::Result<()> {
             continue;
         }
         active.fetch_add(1, Ordering::SeqCst);
-        let (rooms, active) = (rooms.clone(), active.clone());
+        let (state, active) = (state.clone(), active.clone());
         std::thread::spawn(move || {
-            handle(stream, &rooms);
+            handle(stream, &state);
             active.fetch_sub(1, Ordering::SeqCst);
         });
     }
     Ok(())
 }
 
-fn json(s: &str) -> Message {
-    Message::Text(s.to_string().into())
+/// The client's address. Behind a tunnel or proxy on this machine, the address it forwards.
+fn client_address(peer: Option<IpAddr>, forwarded: Option<String>) -> Option<IpAddr> {
+    match (peer, forwarded) {
+        (Some(p), Some(f)) if p.is_loopback() => f.split(',').next()?.trim().parse().ok().or(Some(p)),
+        (p, _) => p,
+    }
 }
 
-fn handle(stream: TcpStream, rooms: &Rooms) {
+fn refuse(mut ws: WebSocket<TcpStream>, why: &str) {
+    let _ = ws.send(Control::Error(why.into()).message());
+    let _ = ws.close(None);
+    let _ = ws.flush();
+}
+
+fn handle(stream: TcpStream, state: &Shared) {
+    let peer_ip = stream.peer_addr().ok().map(|a| a.ip());
     let _ = stream.set_read_timeout(Some(Duration::from_secs(15)));
-    let mut path = String::new();
-    let cfg = WebSocketConfig::default().max_message_size(Some(MAX_FRAME + 1024)).max_frame_size(Some(MAX_FRAME + 1024));
+    let _ = stream.set_write_timeout(Some(WRITE_TIMEOUT));
+    let (mut path, mut forwarded) = (String::new(), None);
     let cb = |req: &Request, resp: Response| {
         path = req.uri().path().to_string();
+        forwarded = ["cf-connecting-ip", "x-forwarded-for"]
+            .iter()
+            .find_map(|h| req.headers().get(*h).and_then(|v| v.to_str().ok()).map(String::from));
         Ok(resp)
     };
-    let Ok(mut ws) = accept_hdr_with_config(stream, cb, Some(cfg)) else { return };
-    let (tx, rx) = channel();
-    let mut peer: Option<Sender<ToPeer>> = None;
+    let Ok(mut ws) = accept_hdr_with_config(stream, cb, Some(ws_config())) else { return };
+    let Some(address) = client_address(peer_ip, forwarded) else { return };
+    let (tx, rx) = sync_channel(QUEUE);
+    let mut peer: Option<SyncSender<ToPeer>> = None;
     let mut my_room: Option<u32> = None;
 
-    if path == "/new" {
-        let mut map = rooms.lock().unwrap();
-        if map.len() >= MAX_ROOMS {
-            drop(map);
-            let _ = ws.send(json(r#"{"error":"busy"}"#));
-            let _ = ws.close(None);
-            return;
+    if path.ends_with("/new") {
+        let mut s = state.lock().unwrap();
+        if s.rooms.len() >= MAX_ROOMS || s.rooms_by_address.get(&address).copied().unwrap_or(0) >= PER_ADDRESS_ROOMS {
+            drop(s);
+            return refuse(ws, "busy");
         }
         let room = loop {
-            let r = 1000 + (OsRng.next_u32() % 9000);
-            if !map.contains_key(&r) {
+            let r = ROOMS.start + u32::from_le_bytes(random_bytes::<4>()) % (ROOMS.end - ROOMS.start);
+            if !s.rooms.contains_key(&r) {
                 break r;
             }
         };
-        map.insert(room, Room { creator: tx.clone(), paired: false });
-        drop(map);
+        s.rooms.insert(room, Room { creator: Some(tx.clone()), address });
+        *s.rooms_by_address.entry(address).or_default() += 1;
+        drop(s);
         my_room = Some(room);
-        if ws.send(json(&format!(r#"{{"room":{room}}}"#))).is_err() {
-            rooms.lock().unwrap().remove(&room);
+        if ws.send(Control::Room(room).message()).is_err() {
+            close_room(state, room);
             return;
         }
-    } else if let Some(n) = path.strip_prefix("/join/").and_then(|n| n.parse::<u32>().ok()) {
-        let mut map = rooms.lock().unwrap();
-        match map.get_mut(&n) {
-            Some(room) if !room.paired => {
-                room.paired = true;
-                peer = Some(room.creator.clone());
-                let _ = room.creator.send(ToPeer::Paired(tx.clone()));
-                drop(map);
-                if ws.send(json(r#"{"paired":true}"#)).is_err() {
-                    return;
-                }
-            }
-            _ => {
-                drop(map);
-                let _ = ws.send(json(r#"{"error":"no such room"}"#));
-                let _ = ws.close(None);
-                return;
-            }
+    } else if let Some(n) = path.rsplit_once("/join/").and_then(|(_, n)| n.parse::<u32>().ok()) {
+        let mut s = state.lock().unwrap();
+        let now = Instant::now();
+        let recent = s.joins.entry(address).or_default();
+        recent.retain(|t| now.duration_since(*t) < Duration::from_secs(60));
+        if recent.len() >= JOINS_PER_MINUTE {
+            drop(s);
+            return refuse(ws, "too many attempts");
         }
+        recent.push_back(now);
+        let creator = s.rooms.get_mut(&n).and_then(|r| r.creator.take());
+        drop(s);
+        let Some(creator) = creator else { return refuse(ws, "no such room") };
+        if creator.try_send(ToPeer::Paired(tx.clone())).is_err() || ws.send(Control::Paired.message()).is_err() {
+            return;
+        }
+        peer = Some(creator);
     } else {
         let _ = ws.close(None);
         return;
     }
+    drop(tx);
+    pump(&mut ws, peer, &rx);
+    if let Some(r) = my_room {
+        close_room(state, r);
+    }
+    let _ = ws.close(None);
+    let _ = ws.flush();
+}
 
-    // Short reads so this loop can also forward what the partner sends.
+fn close_room(state: &Shared, room: u32) {
+    let mut s = state.lock().unwrap();
+    if let Some(r) = s.rooms.remove(&room) {
+        if let Some(n) = s.rooms_by_address.get_mut(&r.address) {
+            *n -= 1;
+            if *n == 0 {
+                s.rooms_by_address.remove(&r.address);
+            }
+        }
+    }
+}
+
+/// Forward until either side leaves. Reads are short so the same loop can also deliver what the
+/// partner sends; a message the partner's queue can't take yet is held, and reading pauses.
+fn pump(ws: &mut WebSocket<TcpStream>, mut peer: Option<SyncSender<ToPeer>>, rx: &Receiver<ToPeer>) {
     let _ = ws.get_ref().set_read_timeout(Some(Duration::from_millis(50)));
     let opened = Instant::now();
     let mut last = Instant::now();
-    'outer: loop {
-        match ws.read() {
-            Ok(Message::Binary(b)) => {
-                last = Instant::now();
-                if let Some(p) = &peer {
-                    if p.send(ToPeer::Data(b.to_vec())).is_err() {
-                        break;
+    let mut held: Option<Vec<u8>> = None;
+    loop {
+        if held.is_none() {
+            match ws.read() {
+                Ok(Message::Binary(b)) => {
+                    last = Instant::now();
+                    if peer.is_some() {
+                        held = Some(b.to_vec());
                     }
                 }
+                Ok(Message::Close(_)) => return,
+                Ok(_) => {}
+                Err(tungstenite::Error::Io(e)) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => {}
+                Err(_) => return,
             }
-            Ok(Message::Close(_)) => break,
-            Ok(_) => {}
-            Err(tungstenite::Error::Io(e)) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => {}
-            Err(_) => break,
+        }
+        if let (Some(data), Some(p)) = (held.take(), &peer) {
+            match p.try_send(ToPeer::Data(data)) {
+                Ok(()) => {}
+                Err(TrySendError::Full(ToPeer::Data(d))) => {
+                    held = Some(d);
+                    std::thread::sleep(Duration::from_millis(10));
+                }
+                Err(_) => return,
+            }
         }
         loop {
             match rx.try_recv() {
                 Ok(ToPeer::Data(b)) => {
                     last = Instant::now();
                     if ws.send(Message::Binary(b.into())).is_err() {
-                        break 'outer;
+                        return;
                     }
                 }
                 Ok(ToPeer::Paired(p)) => {
                     peer = Some(p);
                     last = Instant::now();
-                    if ws.send(json(r#"{"paired":true}"#)).is_err() {
-                        break 'outer;
+                    if ws.send(Control::Paired.message()).is_err() {
+                        return;
                     }
                 }
-                Ok(ToPeer::Closed) => break 'outer,
                 Err(TryRecvError::Empty) => break,
-                Err(TryRecvError::Disconnected) => break 'outer,
+                Err(TryRecvError::Disconnected) => return,
             }
         }
         if last.elapsed() > IDLE_FOR || (peer.is_none() && opened.elapsed() > UNPAIRED_FOR) {
-            break;
+            return;
         }
     }
-    if let Some(p) = peer {
-        let _ = p.send(ToPeer::Closed);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn forwarded_address_is_trusted_only_from_this_machine() {
+        let local: IpAddr = "127.0.0.1".parse().unwrap();
+        let remote: IpAddr = "203.0.113.9".parse().unwrap();
+        let fwd = Some("198.51.100.7, 10.0.0.1".to_string());
+        assert_eq!(client_address(Some(local), fwd.clone()), Some("198.51.100.7".parse().unwrap()));
+        assert_eq!(client_address(Some(remote), fwd), Some(remote));
+        assert_eq!(client_address(Some(local), None), Some(local));
     }
-    if let Some(r) = my_room {
-        rooms.lock().unwrap().remove(&r);
-    }
-    let _ = ws.close(None);
-    let _ = ws.flush();
 }
