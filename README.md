@@ -16,6 +16,10 @@ Both of you need to have the app open at the same time, like a phone call. A cod
 - **Mac:** unzip `Overlap-mac.zip` and drag **Overlap** to Applications. The first time you open it, macOS says it can't check it for malware. Click **Done**, open **System Settings → Privacy & Security**, scroll down, click **Open Anyway**, and confirm. After that it opens normally. It runs on Apple silicon and Intel Macs.
 - **Windows:** if it says "Windows protected your PC", click **More info**, then **Run anyway**.
 
+## How it works
+
+Each person's spreadsheet has two kinds of columns. **Match** columns (name, date of birth, SSN, ZIP, email, phone) are only used to find the people both lists have, and are never sent in readable form. **Share** columns are whatever else each person ticks; they are sent in full, but only for the people on both lists. For example, a clinic sharing `Case Manager` and a shelter sharing `bed` each end up with their own matched rows plus the other's column.
+
 ## What each side learns
 
 - Which of your people are also on your partner's list, and which details matched (for example "Last name + First name + Date of birth").
@@ -24,15 +28,41 @@ Both of you need to have the app open at the same time, like a phone call. A cod
 
 Nothing else. Names, dates and numbers are never sent in readable form. They're turned into one-time scrambled tags that only match when both sides hold the same value, so neither side can look anyone up, and the relay in between sees only scrambled data. If someone else tries the code, or a message is altered on the way, the exchange stops before anything is shared.
 
-People are matched on the first of these that both files have: Social Security number; last name + first name + date of birth; first name + date of birth + ZIP; last name + date of birth + ZIP; email; phone. Names are compared without accents, punctuation or suffixes, and dates in any common format. If a person's details match more than one person on the other list, they're left out rather than guessed.
+## Technical details
 
-## How it works
+All cryptography comes from maintained libraries: RustCrypto (`spake2`, `sha2`, `hkdf`, `hmac`, `chacha20poly1305`), `curve25519-dalek` and Meta's `voprf` (RFC 9497). None is written here. [SPEC.md](SPEC.md) is the byte-level reference.
 
-- **Code:** the room number lets the relay pair you. The two words are a password for SPAKE2 (a PAKE). Both apps derive the same key only if they used the same code, and an eavesdropper or the relay gets no chance to guess it offline.
-- **Matching:** each side computes RFC 9497 OPRF tags (ristretto255) of its key values under its own fresh key, and obtains the partner's tags of its own values blindly. Each side works out the matches itself and compares a hash of the result. A side sends details only for people its own computation matched, so a dishonest app can't get data about people it doesn't already have.
-- **Transport:** one WebSocket through the relay, XChaCha20-Poly1305 frames, Padmé padding.
+**1. Pairing.** Start opens `wss://relay/new`, and the relay assigns a free 4-digit room. The app adds two random words from the 1,296-word EFF short list, giving a code like `4127-acorn-wiry`. Join opens `/join/4127`. The relay pairs the two connections once and then only forwards binary messages: it stores nothing, logs no addresses, and closes the room when either side leaves, so each code gets one attempt.
 
-[SPEC.md](SPEC.md) has the details. All cryptography comes from maintained libraries (RustCrypto, dalek, Meta's `voprf`); none is hand-written here.
+**2. Session keys.** Both apps run SPAKE2 (Ed25519 group) with the whole code as the password; Start is A and Join is B. They only derive the same key if they typed the same code. An eavesdropper, or the relay itself, gets no offline guesses at the roughly 20.7 bits in the two words, and an active attacker gets one online guess, after which the room is gone. The key and a hash of both SPAKE2 messages go through HKDF-SHA256 to give one key per direction and a confirmation key. Each side sends an HMAC over its role and the transcript and checks the other's before anything else is sent. Every later message is XChaCha20-Poly1305 with a counter nonce and the direction and position bound in, so a dropped, reordered, replayed or altered message ends the exchange. Payloads are padded with Padmé, and large ones split into 4 MiB frames.
+
+**3. Offers and consent.** Each side sends which match fields it has, the names of its share columns, and its row count rounded up to a power of two (at least 1,024). Both derive the same matching keys: the entries of this fixed list whose fields both sides have, in this order:
+- SSN
+- last name + first name + date of birth
+- first name + date of birth + ZIP
+- last name + date of birth + ZIP
+- email
+- phone
+
+Each person sees exactly what will be shared and must agree.
+
+**4. Standardization.** Values are cleaned identically on both sides before matching:
+- **names:** accents, punctuation, spaces and suffixes such as JR and III removed, uppercase;
+- **dates:** any common format becomes YYYY-MM-DD, and impossible or placeholder dates are dropped;
+- **SSNs:** 9 digits, invalid ranges and placeholders dropped, leading zeros that spreadsheets strip restored;
+- **ZIP codes:** 5 digits, leading zeros restored;
+- **email:** lowercase;
+- **phone:** 10 digits.
+
+Each key value is `level ‖ value ‖ value…`, so values from different keys never collide.
+
+**5. Matching (OPRF, both directions).** Each side draws a fresh OPRF key (ristretto255-SHA512) and shuffles its rows into its padded slots. For every slot and key it sends a 16-byte tag: the OPRF of the value under its own key, or random bytes for a missing value or a padding row. With each tag it sends the value blinded. Each side evaluates the other's blinded values with its own key and sends them back, and each unblinds its own. Now each side holds the other's tag for each of its own values, so it can see which of its rows match which of the other's slots, and at which key. Values are only ever seen as tags or blinded points, so neither side can test a value it doesn't already hold, and the relay sees nothing but padded ciphertext.
+
+**6. Resolving.** Keys are tried in order. A pair is accepted only if neither row is already matched and each row has exactly one candidate at that key; anything ambiguous falls through to later keys or is left out rather than guessed. Both sides hash their sorted pair lists and compare, and any difference stops the exchange before anything is shared.
+
+**7. Sharing.** Each side sends its share columns for the rows *its own computation* matched, and the receiver refuses data for any row outside its own matches. A tampered app therefore can't make the other side send data about people it doesn't already have. The results file is your own matched rows plus `Matched on` and the partner's share columns; any cell that would run as a spreadsheet formula is neutralized.
+
+**What each side learns:** which of its own rows matched and on which key, the partner's share columns for those rows, and the partner's rounded row count. **What it doesn't stop:** a partner can put a specific person in its own list to test whether you have them, which is inherent to private set intersection. The fixed list of strong keys makes guessing whole ranges impractical.
 
 ## Running a relay
 
@@ -61,4 +91,4 @@ OVERLAP_RELAY=wss://relay.example.org cargo build --release   # target/release/o
 | `crates/app` | the window, spreadsheet loading, the relay and its client |
 | `examples/` | two made-up lists with 100 people in common: `clinic.csv`, and `shelter.csv` (also as `shelter.xlsx`) |
 
-The interface follows hyperborea's INDUSTRIAL design system, set in JetBrains Mono (OFL, `crates/app/assets/`). The word list is the [EFF short word list](https://www.eff.org/dice) (CC BY 3.0 US); see [NOTICE](NOTICE).
+Third-party licences are in [NOTICE](NOTICE).

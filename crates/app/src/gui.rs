@@ -208,6 +208,52 @@ impl Setup {
     }
 }
 
+/// The first rows of the file, one column per field, with a MATCH tag over identifying columns
+/// and a SHARE box over the rest. Shown only on this computer.
+fn file_head(ui: &mut egui::Ui, table: &Table, fields: &BTreeMap<Field, Option<usize>>, share: &mut BTreeSet<usize>) {
+    let matched: BTreeMap<usize, Field> = fields.iter().filter_map(|(f, c)| c.map(|c| (c, *f))).collect();
+    let cell = |v: &str| -> String {
+        let s: String = v.chars().take(18).collect();
+        if v.chars().count() > 18 { format!("{s}…") } else { s }
+    };
+    egui::Frame::NONE.fill(t::SURFACE_1).inner_margin(Margin::same(12)).show(ui, |ui| {
+        ui.spacing_mut().interact_size.y = 24.0;
+        egui::ScrollArea::horizontal().id_salt("head").show(ui, |ui| {
+            egui::Grid::new("head-grid").spacing([24.0, 6.0]).show(ui, |ui| {
+                for i in 0..table.header.len() {
+                    if matched.contains_key(&i) {
+                        ui.label(label("Match").size(10.5).color(t::TEXT_3));
+                    } else {
+                        let mut on = share.contains(&i);
+                        let colour = if on { t::TEXT } else { t::TEXT_2 };
+                        if ui.checkbox(&mut on, label("Share").size(10.5).color(colour)).changed() {
+                            if on {
+                                share.insert(i);
+                            } else {
+                                share.remove(&i);
+                            }
+                        }
+                    }
+                }
+                ui.end_row();
+                for (i, h) in table.header.iter().enumerate() {
+                    let c = if matched.contains_key(&i) || share.contains(&i) { t::TEXT } else { t::TEXT_2 };
+                    ui.label(RichText::new(cell(h)).family(egui::FontFamily::Name("bold".into())).color(c));
+                }
+                ui.end_row();
+                for row in table.rows.iter().take(5) {
+                    for (i, v) in row.iter().enumerate() {
+                        let c = if share.contains(&i) { t::TEXT_2 } else { t::TEXT_3 };
+                        ui.label(text(&cell(v), c).size(12.5));
+                    }
+                    ui.end_row();
+                }
+            });
+        });
+    });
+    ui.label(text(&format!("First {} of {} rows shown.", table.rows.len().min(5), table.rows.len()), t::TEXT_3).size(11.5));
+}
+
 fn setup(ui: &mut egui::Ui, s: &mut Setup, relay: &str) -> Option<Screen> {
     t::title(ui, if s.join { "Join" } else { "Start" });
     let mut n = 0;
@@ -299,21 +345,11 @@ fn setup(ui: &mut egui::Ui, s: &mut Setup, relay: &str) -> Option<Screen> {
         }
 
         sec(ui, "Share for people you both have (optional)");
-        ui.label(text("Nothing is ever shared about anyone who isn't on both lists. Your partner sees this before agreeing.", t::TEXT_3).size(12.0));
-        let used: BTreeSet<usize> = s.fields.values().flatten().copied().collect();
-        ui.horizontal_wrapped(|ui| {
-            for (i, h) in table.header.iter().enumerate().filter(|(i, _)| !used.contains(i)) {
-                let mut on = s.share.contains(&i);
-                if ui.checkbox(&mut on, text(h, t::TEXT)).changed() {
-                    if on {
-                        s.share.insert(i);
-                    } else {
-                        s.share.remove(&i);
-                    }
-                }
-            }
-        });
-
+        ui.label(text(
+            "Tick any columns to send to your partner, for the people on both lists only. MATCH columns are only used to find those people and are never sent.",
+            t::TEXT_3,
+        ).size(12.0));
+        file_head(ui, table, &s.fields, &mut s.share);
         ui.add_space(20.0);
         let ready = !keys.is_empty() && (!s.join || !s.code.trim().is_empty());
         ui.horizontal(|ui| {
